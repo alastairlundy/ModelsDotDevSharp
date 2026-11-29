@@ -77,14 +77,88 @@ internal sealed class StrictAIModelStatusConverter : JsonConverter<AIModelStatus
 }
 
 /// <summary>
-/// Test-only string enum converter that accepts named values but rejects numeric tokens.
+/// Test-only string enum converter that accepts a single named value but rejects numeric tokens
+/// and comma-separated combinations such as "toggle, budget_tokens".
 /// </summary>
-internal sealed class StrictAIModelReasoningOptionTypeConverter() : JsonStringEnumConverter<AIModelReasoningOptionType>(allowIntegerValues: false);
+internal sealed class StrictAIModelReasoningOptionTypeConverter : JsonConverter<AIModelReasoningOptionType>
+{
+    public override AIModelReasoningOptionType Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            throw new JsonException(
+                $"Unsupported AIModelReasoningOptionType token {reader.TokenType}; expected a single wire name such as \"effort\".");
+        }
+
+        string? text = reader.GetString();
+        if (text is not null && text.Contains(',', StringComparison.Ordinal))
+        {
+            throw new JsonException(
+                $"Unsupported AIModelReasoningOptionType value \"{text}\"; expected a single wire name such as \"effort\".");
+        }
+
+        return text switch
+        {
+            "toggle" => AIModelReasoningOptionType.Toggle,
+            "budget_tokens" => AIModelReasoningOptionType.BudgetTokens,
+            "effort" => AIModelReasoningOptionType.Effort,
+            _ => throw new JsonException(
+                $"Unsupported AIModelReasoningOptionType value \"{text}\"; expected \"toggle\", \"budget_tokens\" or \"effort\"."),
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, AIModelReasoningOptionType value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value switch
+        {
+            AIModelReasoningOptionType.Toggle => "toggle",
+            AIModelReasoningOptionType.BudgetTokens => "budget_tokens",
+            AIModelReasoningOptionType.Effort => "effort",
+            _ => throw new ArgumentOutOfRangeException(nameof(value)),
+        });
+    }
+}
 
 /// <summary>
-/// Test-only string enum converter that accepts named values but rejects numeric tokens.
+/// Test-only string enum converter that accepts a single named value but rejects numeric tokens
+/// and comma-separated combinations such as "completions, responses".
 /// </summary>
-internal sealed class StrictAIModelProviderShapeConverter() : JsonStringEnumConverter<AIModelProviderShape>(allowIntegerValues: false);
+internal sealed class StrictAIModelProviderShapeConverter : JsonConverter<AIModelProviderShape>
+{
+    public override AIModelProviderShape Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            throw new JsonException(
+                $"Unsupported AIModelProviderShape token {reader.TokenType}; expected a single wire name such as \"responses\".");
+        }
+
+        string? text = reader.GetString();
+        if (text is not null && text.Contains(',', StringComparison.Ordinal))
+        {
+            throw new JsonException(
+                $"Unsupported AIModelProviderShape value \"{text}\"; expected a single wire name such as \"responses\".");
+        }
+
+        return text switch
+        {
+            "completions" => AIModelProviderShape.Completions,
+            "responses" => AIModelProviderShape.Responses,
+            _ => throw new JsonException(
+                $"Unsupported AIModelProviderShape value \"{text}\"; expected \"completions\" or \"responses\"."),
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, AIModelProviderShape value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value switch
+        {
+            AIModelProviderShape.Completions => "completions",
+            AIModelProviderShape.Responses => "responses",
+            _ => throw new ArgumentOutOfRangeException(nameof(value)),
+        });
+    }
+}
 
 /// <summary>
 /// Test-only string enum converter that accepts named values but rejects numeric tokens.
@@ -928,8 +1002,8 @@ public class SchemaWalkTests
         await Assert.That(converters.Any(converter => converter is FlexibleDateOnlyConverter)).IsTrue();
         await Assert.That(converters.Any(converter => converter is StrictInterleavedBooleanOrObjectConverter)).IsTrue();
         await Assert.That(converters.Any(converter => converter is StrictAIModelStatusConverter)).IsTrue();
-        await Assert.That(converters.Any(converter => converter is JsonStringEnumConverter<AIModelReasoningOptionType>)).IsTrue();
-        await Assert.That(converters.Any(converter => converter is JsonStringEnumConverter<AIModelProviderShape>)).IsTrue();
+        await Assert.That(converters.Any(converter => converter is StrictAIModelReasoningOptionTypeConverter)).IsTrue();
+        await Assert.That(converters.Any(converter => converter is StrictAIModelProviderShapeConverter)).IsTrue();
         await Assert.That(converters.Any(converter => converter is JsonStringEnumConverter<AIModelInterleavedField>)).IsTrue();
     }
 
@@ -982,6 +1056,57 @@ public class SchemaWalkTests
         {
             JsonSerializer.Deserialize(
                 "\"alpha, beta\"", SchemaWalkJsonContext.Default.AIModelStatus);
+        }
+        catch (JsonException)
+        {
+            threw = true;
+        }
+
+        await Assert.That(threw).IsTrue();
+    }
+
+    [Test]
+    public async Task StrictAIModelReasoningOptionTypeConverter_RejectsCommaSeparatedNames()
+    {
+        await Assert.That(JsonSerializer.Deserialize(
+            "\"toggle\"", SchemaWalkJsonContext.Default.AIModelReasoningOptionType))
+            .IsEqualTo(AIModelReasoningOptionType.Toggle);
+        await Assert.That(JsonSerializer.Deserialize(
+            "\"budget_tokens\"", SchemaWalkJsonContext.Default.AIModelReasoningOptionType))
+            .IsEqualTo(AIModelReasoningOptionType.BudgetTokens);
+        await Assert.That(JsonSerializer.Deserialize(
+            "\"effort\"", SchemaWalkJsonContext.Default.AIModelReasoningOptionType))
+            .IsEqualTo(AIModelReasoningOptionType.Effort);
+
+        bool threw = false;
+        try
+        {
+            JsonSerializer.Deserialize(
+                "\"toggle, budget_tokens\"", SchemaWalkJsonContext.Default.AIModelReasoningOptionType);
+        }
+        catch (JsonException)
+        {
+            threw = true;
+        }
+
+        await Assert.That(threw).IsTrue();
+    }
+
+    [Test]
+    public async Task StrictAIModelProviderShapeConverter_RejectsCommaSeparatedNames()
+    {
+        await Assert.That(JsonSerializer.Deserialize(
+            "\"completions\"", SchemaWalkJsonContext.Default.AIModelProviderShape))
+            .IsEqualTo(AIModelProviderShape.Completions);
+        await Assert.That(JsonSerializer.Deserialize(
+            "\"responses\"", SchemaWalkJsonContext.Default.AIModelProviderShape))
+            .IsEqualTo(AIModelProviderShape.Responses);
+
+        bool threw = false;
+        try
+        {
+            JsonSerializer.Deserialize(
+                "\"completions, responses\"", SchemaWalkJsonContext.Default.AIModelProviderShape);
         }
         catch (JsonException)
         {
