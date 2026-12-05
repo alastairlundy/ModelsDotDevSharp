@@ -323,43 +323,9 @@ public class LivePayloadTests
 
         List<InvariantFailure> failures = [];
         int checkedModels = 0;
-
         foreach (JsonProperty providerEntry in live.Root.EnumerateObject())
         {
-            if (!providersById.TryGetValue(providerEntry.Name, out AIProviderInfo? provider))
-            {
-                Fail(failures, $"$.{providerEntry.Name}",
-                    $"provider '{providerEntry.Name}' from the wire is missing from GetProviderInfosAsync",
-                    providerEntry.Value);
-                continue;
-            }
-
-            if (!providerEntry.Value.TryGetProperty("models", out JsonElement rawModels)
-                || rawModels.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            Dictionary<string, AIModelInfo> modelsById = new(StringComparer.Ordinal);
-            foreach (AIModelInfo model in provider.Models)
-            {
-                modelsById.TryAdd(model.Id, model);
-            }
-
-            foreach (JsonProperty modelEntry in rawModels.EnumerateObject())
-            {
-                string path = $"$.{providerEntry.Name}.models['{modelEntry.Name}']";
-                if (!modelsById.TryGetValue(modelEntry.Name, out AIModelInfo? mapped))
-                {
-                    Fail(failures, path,
-                        $"model '{modelEntry.Name}' from the wire is missing from GetProviderInfosAsync",
-                        providerEntry.Value);
-                    continue;
-                }
-
-                failures.AddRange(CheckApiJsonModel(modelEntry.Value, mapped, path));
-                checkedModels++;
-            }
+            checkedModels += CollectApiJsonProviderModelFailures(providerEntry, providersById, failures);
         }
 
         if (failures.Count > 0)
@@ -876,6 +842,50 @@ public class LivePayloadTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
+    private static int CollectApiJsonProviderModelFailures(
+        JsonProperty providerEntry,
+        IReadOnlyDictionary<string, AIProviderInfo> providersById,
+        List<InvariantFailure> failures)
+    {
+        if (!providersById.TryGetValue(providerEntry.Name, out AIProviderInfo? provider))
+        {
+            Fail(failures, $"$.{providerEntry.Name}",
+                $"provider '{providerEntry.Name}' from the wire is missing from GetProviderInfosAsync",
+                providerEntry.Value);
+            return 0;
+        }
+
+        if (!providerEntry.Value.TryGetProperty("models", out JsonElement rawModels)
+            || rawModels.ValueKind != JsonValueKind.Object)
+        {
+            return 0;
+        }
+
+        Dictionary<string, AIModelInfo> modelsById = new(StringComparer.Ordinal);
+        foreach (AIModelInfo model in provider.Models)
+        {
+            modelsById.TryAdd(model.Id, model);
+        }
+
+        int checkedModels = 0;
+        foreach (JsonProperty modelEntry in rawModels.EnumerateObject())
+        {
+            string path = $"$.{providerEntry.Name}.models['{modelEntry.Name}']";
+            if (!modelsById.TryGetValue(modelEntry.Name, out AIModelInfo? mapped))
+            {
+                Fail(failures, path,
+                    $"model '{modelEntry.Name}' from the wire is missing from GetProviderInfosAsync",
+                    providerEntry.Value);
+                continue;
+            }
+
+            failures.AddRange(CheckApiJsonModel(modelEntry.Value, mapped, path));
+            checkedModels++;
+        }
+
+        return checkedModels;
+    }
+
     private static List<InvariantFailure> CheckApiJsonModel(JsonElement rawModel, AIModelInfo model, string path)
     {
         List<InvariantFailure> failures = [];
@@ -1381,24 +1391,7 @@ public class LivePayloadTests
                 break;
 
             case JsonValueKind.Object:
-                if (model.Interleaved is null)
-                {
-                    Fail(failures, path,
-                        "the object form of `interleaved` must map to a non-null AIModelInterleaved",
-                        rawModel);
-                }
-                else if (raw.TryGetProperty("field", out JsonElement fieldElement)
-                    && model.Interleaved.Field is null)
-                {
-                    Fail(failures, path,
-                        fieldElement.ValueKind == JsonValueKind.String
-                            ? $"`interleaved.field` = '{fieldElement.GetString()}' did not map to AIModelInterleavedField; an unrecognised "
-                                + "wire value silently degrades the object form to the bare boolean form"
-                            : $"`interleaved.field` arrived as {fieldElement.ValueKind}; a string was expected, so the "
-                                + "malformed object silently degrades to the bare boolean form",
-                        rawModel);
-                }
-
+                CheckInterleavedObject(failures, raw, rawModel, model, path);
                 break;
 
             default:
@@ -1406,6 +1399,31 @@ public class LivePayloadTests
                     $"`interleaved` arrived as {raw.ValueKind}; the union expects boolean, null, or object",
                     rawModel);
                 break;
+        }
+    }
+
+    private static void CheckInterleavedObject(
+        List<InvariantFailure> failures,
+        JsonElement raw,
+        JsonElement rawModel,
+        AIModelInfo model,
+        string path)
+    {
+        if (model.Interleaved is null)
+        {
+            Fail(failures, path, "the object form of `interleaved` must map to a non-null AIModelInterleaved", rawModel);
+            return;
+        }
+
+        if (raw.TryGetProperty("field", out JsonElement fieldElement) && model.Interleaved.Field is null)
+        {
+            Fail(failures, path,
+                fieldElement.ValueKind == JsonValueKind.String
+                    ? $"`interleaved.field` = '{fieldElement.GetString()}' did not map to AIModelInterleavedField; an unrecognised "
+                        + "wire value silently degrades the object form to the bare boolean form"
+                    : $"`interleaved.field` arrived as {fieldElement.ValueKind}; a string was expected, so the "
+                        + "malformed object silently degrades to the bare boolean form",
+                rawModel);
         }
     }
 
@@ -1532,7 +1550,7 @@ public class LivePayloadTests
             return;
         }
 
-        Dictionary<string, AIModelExperimentalMode>? modes = model.Experimental.Modes;
+        IDictionary<string, AIModelExperimentalMode>? modes = model.Experimental.Modes;
         foreach (JsonProperty rawMode in rawModes.EnumerateObject())
         {
             string modePath = $"{modesPath}.{rawMode.Name}";
@@ -2353,68 +2371,89 @@ public class LivePayloadTests
 
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>))
         {
-            if (value.ValueKind != JsonValueKind.Object)
-            {
-                return;
-            }
-
-            Type valueType = type.GetGenericArguments()[1];
-            if (!SchemaWalk.MappedTypes.Contains(valueType))
-            {
-                return;
-            }
-
-            foreach (JsonProperty member in value.EnumerateObject())
-            {
-                AccumulatePresentKeys(member.Value, valueType, present, idFromMapKey: true);
-            }
-
+            AccumulatePresentKeysFromDictionary(value, type, present);
             return;
         }
 
         if (type.IsArray)
         {
-            Type? elementType = type.GetElementType();
-            if (elementType is null)
-            {
-                return;
-            }
-
-            if (value.ValueKind == JsonValueKind.Object && SchemaWalk.MappedTypes.Contains(elementType))
-            {
-                foreach (JsonProperty member in value.EnumerateObject())
-                {
-                    AccumulatePresentKeys(member.Value, elementType, present, idFromMapKey: true);
-                }
-            }
-            else if (value.ValueKind == JsonValueKind.Array && SchemaWalk.MappedTypes.Contains(elementType))
-            {
-                foreach (JsonElement item in value.EnumerateArray())
-                {
-                    AccumulatePresentKeys(item, elementType, present, idFromMapKey: false);
-                }
-            }
-
+            AccumulatePresentKeysFromArray(value, type, present);
             return;
         }
 
         if (typeof(System.Collections.IEnumerable).IsAssignableFrom(type) && type.IsGenericType)
         {
-            Type elementType = type.GetGenericArguments()[0];
-            if (value.ValueKind == JsonValueKind.Array && SchemaWalk.MappedTypes.Contains(elementType))
-            {
-                foreach (JsonElement item in value.EnumerateArray())
-                {
-                    AccumulatePresentKeys(item, elementType, present, idFromMapKey: false);
-                }
-            }
-
+            AccumulatePresentKeysFromEnumerable(value, type, present);
             return;
         }
 
         if (value.ValueKind == JsonValueKind.Object && SchemaWalk.MappedTypes.Contains(type))
         {
             AccumulatePresentKeysFromObject(value, type, present, idFromMapKey);
+        }
+    }
+
+    private static void AccumulatePresentKeysFromDictionary(
+        JsonElement value,
+        Type type,
+        Dictionary<Type, HashSet<string>> present)
+    {
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        Type valueType = type.GetGenericArguments()[1];
+        if (!SchemaWalk.MappedTypes.Contains(valueType))
+        {
+            return;
+        }
+
+        foreach (JsonProperty member in value.EnumerateObject())
+        {
+            AccumulatePresentKeys(member.Value, valueType, present, idFromMapKey: true);
+        }
+    }
+
+    private static void AccumulatePresentKeysFromArray(
+        JsonElement value,
+        Type type,
+        Dictionary<Type, HashSet<string>> present)
+    {
+        Type? elementType = type.GetElementType();
+        if (elementType is null)
+        {
+            return;
+        }
+
+        if (value.ValueKind == JsonValueKind.Object && SchemaWalk.MappedTypes.Contains(elementType))
+        {
+            foreach (JsonProperty member in value.EnumerateObject())
+            {
+                AccumulatePresentKeys(member.Value, elementType, present, idFromMapKey: true);
+            }
+        }
+        else if (value.ValueKind == JsonValueKind.Array && SchemaWalk.MappedTypes.Contains(elementType))
+        {
+            foreach (JsonElement item in value.EnumerateArray())
+            {
+                AccumulatePresentKeys(item, elementType, present, idFromMapKey: false);
+            }
+        }
+    }
+
+    private static void AccumulatePresentKeysFromEnumerable(
+        JsonElement value,
+        Type type,
+        Dictionary<Type, HashSet<string>> present)
+    {
+        Type elementType = type.GetGenericArguments()[0];
+        if (value.ValueKind == JsonValueKind.Array && SchemaWalk.MappedTypes.Contains(elementType))
+        {
+            foreach (JsonElement item in value.EnumerateArray())
+            {
+                AccumulatePresentKeys(item, elementType, present, idFromMapKey: false);
+            }
         }
     }
 

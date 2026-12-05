@@ -226,7 +226,7 @@ public class SchemaWalkTests
     }
 
     [Test]
-    public async Task StrictContext_DeserializesASampleFragmentOfEachEndpointShape()
+    public async Task StrictContext_DeserializesApiJsonModelFragment()
     {
         // /api.json model value: enums, flexible dates, interleaved, provider override,
         // nested cost with tiers and a context_over_* extension key, experimental modes.
@@ -249,26 +249,6 @@ public class SchemaWalkTests
                                                                            "headers":{"x-mode":"fast"}}}}}}
                                  """;
 
-        // /api.json provider value, with the model id map peeled off (the walk owns that map).
-        const string providerBody = """
-                                    {"id":"openai","name":"OpenAI","npm":"openai","env":["OPENAI_API_KEY"],
-                                     "doc":"https://docs.openai.com","api":"https://api.openai.com"}
-                                    """;
-
-        // /models.json model metadata value.
-        const string metadataBody = """
-                                    {"name":"GPT One","description":"A helpful model","type":"chat","license":"Apache-2.0",
-                                     "links":[{"label":"Model docs","url":"https://example.com/docs","type":"docs"}],
-                                     "weights":[{"label":"Base","url":"https://example.com/w","format":"safetensors",
-                                                 "quantization":"fp8"}]}
-                                    """;
-
-        // /catalog.json document.
-        const string catalogBody = """
-                                   {"models":{"oai/gpt-1":{"name":"GPT One","description":"A helpful model","license":"Apache-2.0"}},
-                                    "providers":{"openai":{"name":"OpenAI"}}}
-                                   """;
-
         AIModelInfo? model = JsonSerializer.Deserialize(modelBody, SchemaWalkJsonContext.Default.AIModelInfo);
         await Assert.That(model).IsNotNull();
         await Assert.That(model.Status).IsEqualTo(AIModelStatus.Beta);
@@ -278,14 +258,46 @@ public class SchemaWalkTests
         await Assert.That(model.ProviderOverride?.Shape).IsEqualTo(AIModelProviderShape.Responses);
         await Assert.That(model.Cost?.ContextOverridesRaw).IsNotNull();
         await Assert.That(model.Cost?.ContextOverridesRaw?.ContainsKey("context_over_200k")).IsTrue();
+    }
+
+    [Test]
+    public async Task StrictContext_DeserializesApiJsonProviderFragment()
+    {
+        // /api.json provider value, with the model id map peeled off (the walk owns that map).
+        const string providerBody = """
+                                    {"id":"openai","name":"OpenAI","npm":"openai","env":["OPENAI_API_KEY"],
+                                     "doc":"https://docs.openai.com","api":"https://api.openai.com"}
+                                    """;
 
         AIProviderInfo? provider = JsonSerializer.Deserialize(providerBody, SchemaWalkJsonContext.Default.AIProviderInfo);
         await Assert.That(provider).IsNotNull();
         await Assert.That(provider.Name).IsEqualTo("OpenAI");
+    }
+
+    [Test]
+    public async Task StrictContext_DeserializesModelsJsonMetadataFragment()
+    {
+        // /models.json model metadata value.
+        const string metadataBody = """
+                                    {"name":"GPT One","description":"A helpful model","type":"chat","license":"Apache-2.0",
+                                     "links":[{"label":"Model docs","url":"https://example.com/docs","type":"docs"}],
+                                     "weights":[{"label":"Base","url":"https://example.com/w","format":"safetensors",
+                                                 "quantization":"fp8"}]}
+                                    """;
 
         AIModelMetadata? metadata = JsonSerializer.Deserialize(metadataBody, SchemaWalkJsonContext.Default.AIModelMetadata);
         await Assert.That(metadata).IsNotNull();
         await Assert.That(metadata.License).IsEqualTo("Apache-2.0");
+    }
+
+    [Test]
+    public async Task StrictContext_DeserializesCatalogFragment()
+    {
+        // /catalog.json document.
+        const string catalogBody = """
+                                   {"models":{"oai/gpt-1":{"name":"GPT One","description":"A helpful model","license":"Apache-2.0"}},
+                                    "providers":{"openai":{"name":"OpenAI"}}}
+                                   """;
 
         AICatalog? catalog = JsonSerializer.Deserialize(catalogBody, SchemaWalkJsonContext.Default.AICatalog);
         await Assert.That(catalog).IsNotNull();
