@@ -250,39 +250,8 @@ public static class SchemaWalk
                 continue;
             }
 
-            if (allowlist.Any(entry => string.Equals(entry.Key, member.Name, StringComparison.Ordinal)))
+            if (IsAllowlistedOrDynamic(member, path, shape, findings, allowlist))
             {
-                // Deliberately unmapped: the entry's written reason documents the skip.
-                continue;
-            }
-
-            if (shape?.DynamicKeyPrefix is { } prefix && member.Name.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                // A dynamic extension-data key. When its value has a known shape (for
-                // example, context_over_* holds a cost object), walk it so drift inside the
-                // dynamic key is caught too. Null is allowed; anything non-object cannot be a
-                // cost override and must not pass validation.
-                if (shape.DynamicValueType is { } dynamicValueType)
-                {
-                    if (member.Value.ValueKind == JsonValueKind.Null)
-                    {
-                        continue;
-                    }
-
-                    if (member.Value.ValueKind != JsonValueKind.Object)
-                    {
-                        findings.Add(new SchemaDriftFinding(
-                            SchemaDriftKind.UnmappedKey,
-                            Member(path, member.Name),
-                            member.Name,
-                            $"unsupported {prefix}* override value of kind {member.Value.ValueKind}; expected a cost object or null"));
-                        continue;
-                    }
-
-                    WalkValue(member.Value, dynamicValueType, Member(path, member.Name),
-                        idFromMapKey: false, findings, allowlist);
-                }
-
                 continue;
             }
 
@@ -295,6 +264,55 @@ public static class SchemaWalk
                     : null));
         }
 
+        ReportStaleProperties(expectedKeys, presentKeys, type, path, idFromMapKey, findings);
+    }
+
+    private static bool IsAllowlistedOrDynamic(
+        JsonProperty member,
+        string path,
+        WalkShape? shape,
+        List<SchemaDriftFinding> findings,
+        IReadOnlyList<SchemaWalkAllowlistEntry> allowlist)
+    {
+        if (allowlist.Any(entry => string.Equals(entry.Key, member.Name, StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        if (shape?.DynamicKeyPrefix is not { } prefix || !member.Name.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // A dynamic extension-data key. When its value has a known shape (for example,
+        // context_over_* holds a cost object), walk it so drift inside the dynamic key is caught too.
+        if (shape.DynamicValueType is not { } dynamicValueType || member.Value.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (member.Value.ValueKind != JsonValueKind.Object)
+        {
+            findings.Add(new SchemaDriftFinding(
+                SchemaDriftKind.UnmappedKey,
+                Member(path, member.Name),
+                member.Name,
+                $"unsupported {prefix}* override value of kind {member.Value.ValueKind}; expected a cost object or null"));
+            return true;
+        }
+
+        WalkValue(member.Value, dynamicValueType, Member(path, member.Name), idFromMapKey: false, findings, allowlist);
+        return true;
+    }
+
+    private static void ReportStaleProperties(
+        IReadOnlySet<string> expectedKeys,
+        HashSet<string> presentKeys,
+        Type type,
+        string path,
+        bool idFromMapKey,
+        List<SchemaDriftFinding> findings)
+    {
         foreach (string key in expectedKeys)
         {
             if (presentKeys.Contains(key))
@@ -323,61 +341,16 @@ public static class SchemaWalk
     {
         Type type = Nullable.GetUnderlyingType(declaredType) ?? declaredType;
 
-        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>))
+        if (TryGetDictionaryValueType(type, out Type? dictionaryValueType))
         {
-            if (value.ValueKind != JsonValueKind.Object)
-            {
-                return;
-            }
-
-            // A dictionary whose value type is mapped is a dynamic map (the experimental
-            // mode map, the catalog's id maps): its keys are data, not drift. Free-form
-            // dictionaries (headers, bodies, context sizes) carry no expected keys.
-            Type valueType = type.GetGenericArguments()[1];
-            if (!s_mappedTypes.Contains(valueType))
-            {
-                return;
-            }
-
-            foreach (JsonProperty member in value.EnumerateObject())
-            {
-                WalkValue(member.Value, valueType, Member(path, member.Name), idFromMapKey: true, findings, allowlist);
-            }
-
+            WalkDictionary(value, dictionaryValueType, path, findings, allowlist);
             return;
         }
 
         Type? elementType = EnumerableElementType(type);
         if (elementType is not null)
         {
-            if (value.ValueKind == JsonValueKind.Object)
-            {
-                // A declared array arriving as an object is a dynamic id map (the model id
-                // map under a provider's "models"): walk it manually instead of flattening.
-                if (s_mappedTypes.Contains(elementType))
-                {
-                    foreach (JsonProperty member in value.EnumerateObject())
-                    {
-                        WalkValue(member.Value, elementType, Member(path, member.Name),
-                            idFromMapKey: true, findings, allowlist);
-                    }
-                }
-
-                return;
-            }
-
-            if (value.ValueKind == JsonValueKind.Array && s_mappedTypes.Contains(elementType))
-            {
-                int index = 0;
-                foreach (JsonElement item in value.EnumerateArray())
-                {
-                    WalkValue(item, elementType,
-                        path + "[" + index.ToString(CultureInfo.InvariantCulture) + "]",
-                        idFromMapKey: false, findings, allowlist);
-                    index++;
-                }
-            }
-
+            WalkEnumerable(value, elementType, path, findings, allowlist);
             return;
         }
 
@@ -389,21 +362,108 @@ public static class SchemaWalk
 
         if (type == typeof(AIModelInterleaved))
         {
-            // The product converter accepts bare booleans/null; anything else must be an object.
-            if (value.ValueKind is JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null)
-            {
-                return;
-            }
-
-            findings.Add(new SchemaDriftFinding(
-                SchemaDriftKind.UnmappedKey,
-                path,
-                "interleaved",
-                $"unsupported interleaved value of kind {value.ValueKind}; expected a boolean or an object with a string \"field\""));
+            ValidateInterleavedValue(value, path, findings);
         }
 
         // Scalars, booleans standing in for AIModelInterleaved, and free-form objects are
         // leaves: they have no keys of their own to check.
+    }
+
+    private static bool TryGetDictionaryValueType(Type type, out Type valueType)
+    {
+        if (type.IsGenericType)
+        {
+            Type definition = type.GetGenericTypeDefinition();
+            if (definition == typeof(Dictionary<,>)
+                || definition == typeof(IDictionary<,>)
+                || definition == typeof(IReadOnlyDictionary<,>))
+            {
+                valueType = type.GetGenericArguments()[1];
+                return true;
+            }
+        }
+
+        valueType = typeof(object);
+        return false;
+    }
+
+    private static void WalkDictionary(
+        JsonElement value,
+        Type valueType,
+        string path,
+        List<SchemaDriftFinding> findings,
+        IReadOnlyList<SchemaWalkAllowlistEntry> allowlist)
+    {
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        // A dictionary whose value type is mapped is a dynamic map (the experimental
+        // mode map, the catalog's id maps): its keys are data, not drift. Free-form
+        // dictionaries (headers, bodies, context sizes) carry no expected keys.
+        if (!s_mappedTypes.Contains(valueType))
+        {
+            return;
+        }
+
+        foreach (JsonProperty member in value.EnumerateObject())
+        {
+            WalkValue(member.Value, valueType, Member(path, member.Name), idFromMapKey: true, findings, allowlist);
+        }
+    }
+
+    private static void WalkEnumerable(
+        JsonElement value,
+        Type elementType,
+        string path,
+        List<SchemaDriftFinding> findings,
+        IReadOnlyList<SchemaWalkAllowlistEntry> allowlist)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            // A declared array arriving as an object is a dynamic id map (the model id
+            // map under a provider's "models"): walk it manually instead of flattening.
+            if (!s_mappedTypes.Contains(elementType))
+            {
+                return;
+            }
+
+            foreach (JsonProperty member in value.EnumerateObject())
+            {
+                WalkValue(member.Value, elementType, Member(path, member.Name), idFromMapKey: true, findings, allowlist);
+            }
+
+            return;
+        }
+
+        if (value.ValueKind != JsonValueKind.Array || !s_mappedTypes.Contains(elementType))
+        {
+            return;
+        }
+
+        int index = 0;
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            WalkValue(item, elementType, path + "[" + index.ToString(CultureInfo.InvariantCulture) + "]",
+                idFromMapKey: false, findings, allowlist);
+            index++;
+        }
+    }
+
+    private static void ValidateInterleavedValue(JsonElement value, string path, List<SchemaDriftFinding> findings)
+    {
+        // The product converter accepts bare booleans/null; anything else must be an object.
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null)
+        {
+            return;
+        }
+
+        findings.Add(new SchemaDriftFinding(
+            SchemaDriftKind.UnmappedKey,
+            path,
+            "interleaved",
+            $"unsupported interleaved value of kind {value.ValueKind}; expected a boolean or an object with a string \"field\""));
     }
 
     private static void ValidateInterleavedObject(JsonElement value, string path, List<SchemaDriftFinding> findings)

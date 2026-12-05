@@ -409,82 +409,8 @@ public class LivePayloadTests
         List<InvariantFailure> failures = [];
         int checkedObjects = 0;
 
-        if (!live.Root.TryGetProperty("providers", out JsonElement rawProviders)
-            || rawProviders.ValueKind != JsonValueKind.Object)
-        {
-            string actual = live.Root.TryGetProperty("providers", out JsonElement actualProviders)
-                ? actualProviders.ValueKind.ToString()
-                : "missing";
-            Fail(failures, "$.providers",
-                $"the catalog `providers` container arrived as {actual}; an object was expected", live.Root);
-        }
-        else
-        {
-            foreach (JsonProperty providerEntry in rawProviders.EnumerateObject())
-            {
-                if (!catalog.Providers.TryGetValue(providerEntry.Name, out AIProviderInfo? provider))
-                {
-                    Fail(failures, $"$.providers['{providerEntry.Name}']",
-                        $"provider '{providerEntry.Name}' from the wire is missing from GetCatalogAsync",
-                        providerEntry.Value);
-                    continue;
-                }
-
-                if (!providerEntry.Value.TryGetProperty("models", out JsonElement rawModels)
-                    || rawModels.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                Dictionary<string, AIModelInfo> modelsById = new(StringComparer.Ordinal);
-                foreach (AIModelInfo model in provider.Models)
-                {
-                    modelsById.TryAdd(model.Id, model);
-                }
-
-                foreach (JsonProperty modelEntry in rawModels.EnumerateObject())
-                {
-                    string path = $"$.providers['{providerEntry.Name}'].models['{modelEntry.Name}']";
-                    if (!modelsById.TryGetValue(modelEntry.Name, out AIModelInfo? mapped))
-                    {
-                        Fail(failures, path,
-                            $"model '{modelEntry.Name}' from the wire is missing from the provider's models view",
-                            providerEntry.Value);
-                        continue;
-                    }
-
-                    failures.AddRange(CheckApiJsonModel(modelEntry.Value, mapped, path));
-                    checkedObjects++;
-                }
-            }
-        }
-
-        if (!live.Root.TryGetProperty("models", out JsonElement rawCatalogModels)
-            || rawCatalogModels.ValueKind != JsonValueKind.Object)
-        {
-            string actual = live.Root.TryGetProperty("models", out JsonElement actualModels)
-                ? actualModels.ValueKind.ToString()
-                : "missing";
-            Fail(failures, "$.models",
-                $"the catalog `models` container arrived as {actual}; an object was expected", live.Root);
-        }
-        else
-        {
-            foreach (JsonProperty modelEntry in rawCatalogModels.EnumerateObject())
-            {
-                string path = $"$.models['{modelEntry.Name}']";
-                if (!catalog.Models.TryGetValue(modelEntry.Name, out AIModelMetadata? mapped))
-                {
-                    Fail(failures, path,
-                        $"model '{modelEntry.Name}' from the wire is missing from the catalog's canonical view",
-                        modelEntry.Value);
-                    continue;
-                }
-
-                failures.AddRange(CheckMetadata(modelEntry.Value, mapped, path, requireMapKeyId: false));
-                checkedObjects++;
-            }
-        }
+        checkedObjects += CheckCatalogProviders(live.Root, catalog, failures);
+        checkedObjects += CheckCatalogModels(live.Root, catalog, failures);
 
         if (failures.Count > 0)
         {
@@ -492,6 +418,79 @@ public class LivePayloadTests
         }
 
         await Assert.That(checkedObjects).IsGreaterThan(0);
+    }
+
+    private static int CheckCatalogProviders(JsonElement root, AICatalog catalog, List<InvariantFailure> failures)
+    {
+        if (!root.TryGetProperty("providers", out JsonElement rawProviders) || rawProviders.ValueKind != JsonValueKind.Object)
+        {
+            string actual = root.TryGetProperty("providers", out JsonElement actualProviders) ? actualProviders.ValueKind.ToString() : "missing";
+            Fail(failures, "$.providers", $"the catalog `providers` container arrived as {actual}; an object was expected", root);
+            return 0;
+        }
+
+        int checkedObjects = 0;
+        foreach (JsonProperty providerEntry in rawProviders.EnumerateObject())
+        {
+            if (!catalog.Providers.TryGetValue(providerEntry.Name, out AIProviderInfo? provider))
+            {
+                Fail(failures, $"$.providers['{providerEntry.Name}']",
+                    $"provider '{providerEntry.Name}' from the wire is missing from GetCatalogAsync", providerEntry.Value);
+                continue;
+            }
+
+            if (!providerEntry.Value.TryGetProperty("models", out JsonElement rawModels) || rawModels.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            Dictionary<string, AIModelInfo> modelsById = new(StringComparer.Ordinal);
+            foreach (AIModelInfo model in provider.Models)
+            {
+                modelsById.TryAdd(model.Id, model);
+            }
+
+            foreach (JsonProperty modelEntry in rawModels.EnumerateObject())
+            {
+                string path = $"$.providers['{providerEntry.Name}'].models['{modelEntry.Name}']";
+                if (!modelsById.TryGetValue(modelEntry.Name, out AIModelInfo? mapped))
+                {
+                    Fail(failures, path, $"model '{modelEntry.Name}' from the wire is missing from the provider's models view", providerEntry.Value);
+                    continue;
+                }
+
+                failures.AddRange(CheckApiJsonModel(modelEntry.Value, mapped, path));
+                checkedObjects++;
+            }
+        }
+
+        return checkedObjects;
+    }
+
+    private static int CheckCatalogModels(JsonElement root, AICatalog catalog, List<InvariantFailure> failures)
+    {
+        if (!root.TryGetProperty("models", out JsonElement rawCatalogModels) || rawCatalogModels.ValueKind != JsonValueKind.Object)
+        {
+            string actual = root.TryGetProperty("models", out JsonElement actualModels) ? actualModels.ValueKind.ToString() : "missing";
+            Fail(failures, "$.models", $"the catalog `models` container arrived as {actual}; an object was expected", root);
+            return 0;
+        }
+
+        int checkedObjects = 0;
+        foreach (JsonProperty modelEntry in rawCatalogModels.EnumerateObject())
+        {
+            string path = $"$.models['{modelEntry.Name}']";
+            if (!catalog.Models.TryGetValue(modelEntry.Name, out AIModelMetadata? mapped))
+            {
+                Fail(failures, path, $"model '{modelEntry.Name}' from the wire is missing from the catalog's canonical view", modelEntry.Value);
+                continue;
+            }
+
+            failures.AddRange(CheckMetadata(modelEntry.Value, mapped, path, requireMapKeyId: false));
+            checkedObjects++;
+        }
+
+        return checkedObjects;
     }
 
     /// <summary>
@@ -896,23 +895,33 @@ public class LivePayloadTests
             return failures;
         }
 
-        // Identity: the id carried by the provider's models map key must land on the model.
         if (string.IsNullOrWhiteSpace(model.Id))
         {
             Fail(failures, path, "the model id from the provider's models map key must populate AIModelInfo.Id", rawModel);
         }
 
-        // Drift-listed scalars echo the wire bytes.
         CheckWireString(failures, rawModel, "name", model.Name, path, rawModel);
         CheckWireString(failures, rawModel, "type", model.Type, path, rawModel);
         CheckWireString(failures, rawModel, "canonical_model_id", model.CanonicalModelId, path, rawModel);
 
-        // Dates parse: a non-empty wire date must land as a parsed DateOnly in a sane range.
         CheckDate(failures, rawModel, "knowledge", model.Knowledge, path, rawModel);
         CheckDate(failures, rawModel, "release_date", model.ReleaseDate, path, rawModel);
         CheckDate(failures, rawModel, "last_updated", model.LastUpdatedDate, path, rawModel);
 
-        // Enums within closed sets.
+        CheckApiJsonEnums(failures, rawModel, model, path);
+        CheckInterleaved(failures, rawModel, model, path);
+        CheckReasoningOptions(failures, rawModel, model, path);
+        CheckLimit(failures, rawModel, model, path);
+        CheckProviderOverride(failures, rawModel, model, path);
+        CheckExperimentalModes(failures, rawModel, model, path);
+        failures.AddRange(SweepMappedCosts(model, path, rawModel));
+        CheckApiJsonCost(failures, rawModel, model, path);
+
+        return failures;
+    }
+
+    private static void CheckApiJsonEnums(List<InvariantFailure> failures, JsonElement rawModel, AIModelInfo model, string path)
+    {
         if (model.Status is { } status)
         {
             CheckEnum(failures, path, "status", status, rawModel);
@@ -944,49 +953,38 @@ public class LivePayloadTests
         {
             Fail(failures, path, $"wire `status` = '{wireStatus}' did not map to AIModelStatus", rawModel);
         }
+    }
 
-        // Interleaved boolean-or-object consistency against the wire union.
-        CheckInterleaved(failures, rawModel, model, path);
-
-        // Reasoning options: min <= max where both are present, plus the wire echo.
-        CheckReasoningOptions(failures, rawModel, model, path);
-
-        // The per-provider view's pinned limit block.
-        CheckLimit(failures, rawModel, model, path);
-
-        // The model-level provider override arrives as an object on the wire.
+    private static void CheckProviderOverride(List<InvariantFailure> failures, JsonElement rawModel, AIModelInfo model, string path)
+    {
         if (rawModel.TryGetProperty("provider", out JsonElement rawProvider)
             && rawProvider.ValueKind == JsonValueKind.Object
             && model.ProviderOverride is null)
         {
             Fail(failures, $"{path}.provider", "wire `provider` did not map to AIModelProviderOverride", rawModel);
         }
+    }
 
-        // The experimental mode {cost, provider} shape, entry by entry.
-        CheckExperimentalModes(failures, rawModel, model, path);
-
-        // Costs: extension-data residue and non-negative values across the whole reachable tree.
-        failures.AddRange(SweepMappedCosts(model, path, rawModel));
-
-        // Costs: the wire echo of every numeric field, tier, and context override.
-        if (rawModel.TryGetProperty("cost", out JsonElement rawCost)
-            && rawCost.ValueKind is not JsonValueKind.Null)
+    private static void CheckApiJsonCost(List<InvariantFailure> failures, JsonElement rawModel, AIModelInfo model, string path)
+    {
+        if (!rawModel.TryGetProperty("cost", out JsonElement rawCost) || rawCost.ValueKind is JsonValueKind.Null)
         {
-            if (rawCost.ValueKind != JsonValueKind.Object)
-            {
-                Fail(failures, $"{path}.cost", $"`cost` arrived as {rawCost.ValueKind}; an object was expected", rawModel);
-            }
-            else if (model.Cost is null)
-            {
-                Fail(failures, $"{path}.cost", "wire `cost` did not map to AIModelCostInfo", rawModel);
-            }
-            else
-            {
-                CheckRawCost(failures, rawCost, model.Cost, $"{path}.cost", rawModel);
-            }
+            return;
         }
 
-        return failures;
+        if (rawCost.ValueKind != JsonValueKind.Object)
+        {
+            Fail(failures, $"{path}.cost", $"`cost` arrived as {rawCost.ValueKind}; an object was expected", rawModel);
+            return;
+        }
+
+        if (model.Cost is null)
+        {
+            Fail(failures, $"{path}.cost", "wire `cost` did not map to AIModelCostInfo", rawModel);
+            return;
+        }
+
+        CheckRawCost(failures, rawCost, model.Cost, $"{path}.cost", rawModel);
     }
 
     private static List<InvariantFailure> CheckMetadata(
@@ -1021,61 +1019,78 @@ public class LivePayloadTests
         CheckWireArray(failures, rawMetadata, "weights", metadata.Weights?.Count ?? -1, $"{path}.weights", rawMetadata);
         CheckWireArray(failures, rawMetadata, "benchmarks", metadata.Benchmarks?.Count ?? -1, $"{path}.benchmarks", rawMetadata);
 
-        // The link `label` / `url` / `type` entries.
-        if (rawMetadata.TryGetProperty("links", out JsonElement rawLinks)
-            && rawLinks.ValueKind == JsonValueKind.Array
-            && metadata.Links is { } links
-            && links.Count == rawLinks.GetArrayLength())
-        {
-            int linkIndex = 0;
-            foreach (JsonElement rawLink in rawLinks.EnumerateArray())
-            {
-                if (rawLink.ValueKind == JsonValueKind.Object)
-                {
-                    string linkPath = $"{path}.links[{linkIndex}]";
-                    if (links[linkIndex] is not { } link)
-                    {
-                        Fail(failures, linkPath, "a link deserialized to null", rawMetadata);
-                    }
-                    else
-                    {
-                        CheckWireString(failures, rawLink, "label", link.Label, linkPath, rawMetadata);
-                        CheckWireString(failures, rawLink, "url", link.Url, linkPath, rawMetadata);
-                        CheckWireString(failures, rawLink, "type", link.LinkType, linkPath, rawMetadata);
-                    }
-                }
+        CheckMetadataLinks(failures, rawMetadata, metadata, path);
+        CheckMetadataWeights(failures, rawMetadata, metadata, path);
+        CheckMetadataBlocks(failures, rawMetadata, path);
 
-                linkIndex++;
-            }
+        return failures;
+    }
+
+    private static void CheckMetadataLinks(List<InvariantFailure> failures, JsonElement rawMetadata, AIModelMetadata metadata, string path)
+    {
+        if (!rawMetadata.TryGetProperty("links", out JsonElement rawLinks)
+            || rawLinks.ValueKind != JsonValueKind.Array
+            || metadata.Links is not { } links
+            || links.Count != rawLinks.GetArrayLength())
+        {
+            return;
         }
 
-        // The weight `format` / `quantization` entries from the drift comparison.
-        if (rawMetadata.TryGetProperty("weights", out JsonElement rawWeights)
-            && rawWeights.ValueKind == JsonValueKind.Array
-            && metadata.Weights is { } weights
-            && weights.Count == rawWeights.GetArrayLength())
+        int linkIndex = 0;
+        foreach (JsonElement rawLink in rawLinks.EnumerateArray())
         {
-            int index = 0;
-            foreach (JsonElement rawWeight in rawWeights.EnumerateArray())
+            if (rawLink.ValueKind == JsonValueKind.Object)
             {
-                if (rawWeight.ValueKind == JsonValueKind.Object)
+                string linkPath = $"{path}.links[{linkIndex}]";
+                if (links[linkIndex] is not { } link)
                 {
-                    string weightPath = $"{path}.weights[{index}]";
-                    if (weights[index] is not { } weight)
-                    {
-                        Fail(failures, weightPath, "a weight deserialized to null", rawMetadata);
-                    }
-                    else
-                    {
-                        CheckWireString(failures, rawWeight, "format", weight.Format, weightPath, rawMetadata);
-                        CheckWireString(failures, rawWeight, "quantization", weight.Quantization, weightPath, rawMetadata);
-                    }
+                    Fail(failures, linkPath, "a link deserialized to null", rawMetadata);
                 }
-
-                index++;
+                else
+                {
+                    CheckWireString(failures, rawLink, "label", link.Label, linkPath, rawMetadata);
+                    CheckWireString(failures, rawLink, "url", link.Url, linkPath, rawMetadata);
+                    CheckWireString(failures, rawLink, "type", link.LinkType, linkPath, rawMetadata);
+                }
             }
+
+            linkIndex++;
+        }
+    }
+
+    private static void CheckMetadataWeights(List<InvariantFailure> failures, JsonElement rawMetadata, AIModelMetadata metadata, string path)
+    {
+        if (!rawMetadata.TryGetProperty("weights", out JsonElement rawWeights)
+            || rawWeights.ValueKind != JsonValueKind.Array
+            || metadata.Weights is not { } weights
+            || weights.Count != rawWeights.GetArrayLength())
+        {
+            return;
         }
 
+        int index = 0;
+        foreach (JsonElement rawWeight in rawWeights.EnumerateArray())
+        {
+            if (rawWeight.ValueKind == JsonValueKind.Object)
+            {
+                string weightPath = $"{path}.weights[{index}]";
+                if (weights[index] is not { } weight)
+                {
+                    Fail(failures, weightPath, "a weight deserialized to null", rawMetadata);
+                }
+                else
+                {
+                    CheckWireString(failures, rawWeight, "format", weight.Format, weightPath, rawMetadata);
+                    CheckWireString(failures, rawWeight, "quantization", weight.Quantization, weightPath, rawMetadata);
+                }
+            }
+
+            index++;
+        }
+    }
+
+    private static void CheckMetadataBlocks(List<InvariantFailure> failures, JsonElement rawMetadata, string path)
+    {
         // Blocks the canonical view needs must not silently deserialise to null when the wire carries them.
         if (rawMetadata.TryGetProperty("modalities", out JsonElement rawModalities)
             && rawModalities.ValueKind == JsonValueKind.Object)
@@ -1088,8 +1103,6 @@ public class LivePayloadTests
         {
             Fail(failures, $"{path}.limit", "wire `limit` did not map to AIModelLimit", rawMetadata);
         }
-
-        return failures;
     }
 
     /// <summary>
@@ -1176,53 +1189,70 @@ public class LivePayloadTests
             CheckCostField(failures, rawCost, key, CostValue(mapped, key), $"{path}.{key}", dump);
         }
 
-        if (rawCost.TryGetProperty("tiers", out JsonElement rawTiers) && rawTiers.ValueKind is not JsonValueKind.Null)
+        CheckRawCostTiers(failures, rawCost, mapped, path, dump);
+        CheckRawCostContextOverrides(failures, rawCost, mapped, path, dump);
+    }
+
+    private static void CheckRawCostTiers(
+        List<InvariantFailure> failures,
+        JsonElement rawCost,
+        AIModelCostInfo mapped,
+        string path,
+        JsonElement dump)
+    {
+        if (!rawCost.TryGetProperty("tiers", out JsonElement rawTiers) || rawTiers.ValueKind is JsonValueKind.Null)
         {
-            AIModelCostTier[] mappedTiers = mapped.Tiers;
-            if (rawTiers.ValueKind != JsonValueKind.Array)
+            return;
+        }
+
+        AIModelCostTier[] mappedTiers = mapped.Tiers;
+        if (rawTiers.ValueKind != JsonValueKind.Array)
+        {
+            Fail(failures, $"{path}.tiers", $"`tiers` arrived as {rawTiers.ValueKind}", dump);
+            return;
+        }
+
+        if (mappedTiers.Length != rawTiers.GetArrayLength())
+        {
+            Fail(failures, $"{path}.tiers",
+                $"wire `tiers` carries {rawTiers.GetArrayLength()} entries but the mapped cost holds " + CountText(mappedTiers.Length),
+                dump);
+            return;
+        }
+
+        int index = 0;
+        foreach (JsonElement rawTier in rawTiers.EnumerateArray())
+        {
+            string tierPath = $"{path}.tiers[{index}]";
+            AIModelCostTier tier = mappedTiers[index];
+            if (rawTier.ValueKind != JsonValueKind.Object)
             {
-                Fail(failures, $"{path}.tiers", $"`tiers` arrived as {rawTiers.ValueKind}", dump);
-            }
-            else if (mappedTiers.Length != rawTiers.GetArrayLength())
-            {
-                Fail(failures, $"{path}.tiers",
-                    $"wire `tiers` carries {rawTiers.GetArrayLength()} entries but the mapped cost holds "
-                    + CountText(mappedTiers.Length),
-                    dump);
+                Fail(failures, tierPath, $"a tier arrived as {rawTier.ValueKind}", dump);
             }
             else
             {
-                int index = 0;
-                foreach (JsonElement rawTier in rawTiers.EnumerateArray())
+                foreach (string key in TierWireKeys)
                 {
-                    string tierPath = $"{path}.tiers[{index}]";
-                    AIModelCostTier tier = mappedTiers[index];
+                    CheckCostField(failures, rawTier, key, TierValue(tier, key), $"{tierPath}.{key}", dump);
+                }
 
-                    if (rawTier.ValueKind != JsonValueKind.Object)
-                    {
-                        Fail(failures, tierPath, $"a tier arrived as {rawTier.ValueKind}", dump);
-                    }
-                    else
-                    {
-                        foreach (string key in TierWireKeys)
-                        {
-                            CheckCostField(failures, rawTier, key, TierValue(tier, key), $"{tierPath}.{key}", dump);
-                        }
-
-                        if (rawTier.TryGetProperty("tier", out JsonElement rawTierInfo)
-                            && rawTierInfo.ValueKind == JsonValueKind.Object)
-                        {
-                            Fail(failures, $"{tierPath}.tier", "wire tier info did not map to AIModelTierInfo", dump);
-                        }
-                    }
-
-                    index++;
+                if (rawTier.TryGetProperty("tier", out JsonElement rawTierInfo) && rawTierInfo.ValueKind == JsonValueKind.Object)
+                {
+                    Fail(failures, $"{tierPath}.tier", "wire tier info did not map to AIModelTierInfo", dump);
                 }
             }
-        }
 
-        // Every context_over_* wire key must resolve into the typed ContextOverrides tree.
-        // A null wire value carries no override: it must not resolve to a typed entry.
+            index++;
+        }
+    }
+
+    private static void CheckRawCostContextOverrides(
+        List<InvariantFailure> failures,
+        JsonElement rawCost,
+        AIModelCostInfo mapped,
+        string path,
+        JsonElement dump)
+    {
         foreach (JsonProperty member in rawCost.EnumerateObject())
         {
             if (!member.Name.StartsWith(ContextOverridePrefix, StringComparison.Ordinal))
@@ -1550,71 +1580,95 @@ public class LivePayloadTests
             return;
         }
 
-        IDictionary<string, AIModelExperimentalMode>? modes = model.Experimental.Modes;
         foreach (JsonProperty rawMode in rawModes.EnumerateObject())
         {
-            string modePath = $"{modesPath}.{rawMode.Name}";
+            CheckExperimentalMode(failures, rawModel, model.Experimental.Modes, modesPath, rawMode);
+        }
+    }
 
-            if (modes is null
-                || !modes.TryGetValue(rawMode.Name, out AIModelExperimentalMode? mode))
-            {
-                Fail(failures, modePath,
-                    $"experimental mode '{rawMode.Name}' from the wire did not survive the pipeline", rawModel);
-                continue;
-            }
+    private static void CheckExperimentalMode(
+        List<InvariantFailure> failures,
+        JsonElement rawModel,
+        IDictionary<string, AIModelExperimentalMode>? modes,
+        string modesPath,
+        JsonProperty rawMode)
+    {
+        string modePath = $"{modesPath}.{rawMode.Name}";
+        if (modes is null || !modes.TryGetValue(rawMode.Name, out AIModelExperimentalMode? mode))
+        {
+            Fail(failures, modePath, $"experimental mode '{rawMode.Name}' from the wire did not survive the pipeline", rawModel);
+            return;
+        }
 
-            if (rawMode.Value.ValueKind != JsonValueKind.Object)
-            {
-                Fail(failures, modePath, $"an experimental mode arrived as {rawMode.Value.ValueKind}", rawModel);
-                continue;
-            }
+        if (rawMode.Value.ValueKind != JsonValueKind.Object)
+        {
+            Fail(failures, modePath, $"an experimental mode arrived as {rawMode.Value.ValueKind}", rawModel);
+            return;
+        }
 
-            if (rawMode.Value.TryGetProperty("cost", out JsonElement rawModeCost)
-                && rawModeCost.ValueKind is not JsonValueKind.Null)
-            {
-                if (rawModeCost.ValueKind != JsonValueKind.Object)
-                {
-                    Fail(failures, $"{modePath}.cost", $"a mode `cost` arrived as {rawModeCost.ValueKind}", rawModel);
-                }
-                else if (mode.Cost is null)
-                {
-                    Fail(failures, $"{modePath}.cost",
-                        "wire mode `cost` did not map to AIModelCostInfo - the experimental mode `{cost, provider}` shape",
-                        rawModel);
-                }
-                else
-                {
-                    CheckRawCost(failures, rawModeCost, mode.Cost, $"{modePath}.cost", rawModel);
-                }
-            }
+        CheckExperimentalModeCost(failures, rawModel, rawMode.Value, mode, modePath);
+        CheckExperimentalModeProvider(failures, rawModel, rawMode.Value, mode, modePath);
+    }
 
-            if (rawMode.Value.TryGetProperty("provider", out JsonElement rawModeProvider)
-                && rawModeProvider.ValueKind == JsonValueKind.Object)
-            {
-                if (mode.Provider is null)
-                {
-                    Fail(failures, $"{modePath}.provider",
-                        "wire mode `provider` did not map to AIModelModeProvider - the experimental mode "
-                        + "`{cost, provider}` shape",
-                        rawModel);
-                }
-                else
-                {
-                    if (rawModeProvider.TryGetProperty("body", out JsonElement rawBody)
-                        && rawBody.ValueKind != JsonValueKind.Null
-                        && mode.Provider.Body is null)
-                    {
-                        Fail(failures, $"{modePath}.provider.body", "wire mode provider `body` did not map", rawModel);
-                    }
+    private static void CheckExperimentalModeCost(
+        List<InvariantFailure> failures,
+        JsonElement rawModel,
+        JsonElement rawMode,
+        AIModelExperimentalMode mode,
+        string modePath)
+    {
+        if (!rawMode.TryGetProperty("cost", out JsonElement rawModeCost) || rawModeCost.ValueKind is JsonValueKind.Null)
+        {
+            return;
+        }
 
-                    if (rawModeProvider.TryGetProperty("headers", out JsonElement rawHeaders)
-                        && rawHeaders.ValueKind != JsonValueKind.Null
-                        && mode.Provider.Headers is null)
-                    {
-                        Fail(failures, $"{modePath}.provider.headers", "wire mode provider `headers` did not map", rawModel);
-                    }
-                }
-            }
+        if (rawModeCost.ValueKind != JsonValueKind.Object)
+        {
+            Fail(failures, $"{modePath}.cost", $"a mode `cost` arrived as {rawModeCost.ValueKind}", rawModel);
+            return;
+        }
+
+        if (mode.Cost is null)
+        {
+            Fail(failures, $"{modePath}.cost",
+                "wire mode `cost` did not map to AIModelCostInfo - the experimental mode `{cost, provider}` shape", rawModel);
+            return;
+        }
+
+        CheckRawCost(failures, rawModeCost, mode.Cost, $"{modePath}.cost", rawModel);
+    }
+
+    private static void CheckExperimentalModeProvider(
+        List<InvariantFailure> failures,
+        JsonElement rawModel,
+        JsonElement rawMode,
+        AIModelExperimentalMode mode,
+        string modePath)
+    {
+        if (!rawMode.TryGetProperty("provider", out JsonElement rawModeProvider) || rawModeProvider.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        if (mode.Provider is null)
+        {
+            Fail(failures, $"{modePath}.provider",
+                "wire mode `provider` did not map to AIModelModeProvider - the experimental mode `{cost, provider}` shape", rawModel);
+            return;
+        }
+
+        if (rawModeProvider.TryGetProperty("body", out JsonElement rawBody)
+            && rawBody.ValueKind != JsonValueKind.Null
+            && mode.Provider.Body is null)
+        {
+            Fail(failures, $"{modePath}.provider.body", "wire mode provider `body` did not map", rawModel);
+        }
+
+        if (rawModeProvider.TryGetProperty("headers", out JsonElement rawHeaders)
+            && rawHeaders.ValueKind != JsonValueKind.Null
+            && mode.Provider.Headers is null)
+        {
+            Fail(failures, $"{modePath}.provider.headers", "wire mode provider `headers` did not map", rawModel);
         }
     }
 
@@ -1915,223 +1969,198 @@ public class LivePayloadTests
     {
         if (root.ValueKind != JsonValueKind.Object || !root.EnumerateObject().Any())
         {
-            string actual = root.ValueKind != JsonValueKind.Object
-                ? root.ValueKind.ToString()
-                : "empty object";
-            string dump = root.ValueKind is JsonValueKind.Object or JsonValueKind.Array
-                ? Trim(root.GetRawText())
-                : actual;
+            string actual = root.ValueKind != JsonValueKind.Object ? root.ValueKind.ToString() : "empty object";
+            string dump = root.ValueKind is JsonValueKind.Object or JsonValueKind.Array ? Trim(root.GetRawText()) : actual;
             failures.Add($"endpoint: {endpoint} | JSON path: $ | object (trimmed): {Trim(dump)} "
                 + $"| failure: Expected a non-empty JSON object at the endpoint root but found {actual}.");
             return 0;
         }
 
-        int deserialized = 0;
-        switch (endpoint)
+        return endpoint switch
         {
-            case ApiJsonPath:
-                // The provider id map: each model deserializes strictly by the direct check,
-                // preserving its wire map path. The normalized provider's other members
-                // validate without submitting its models for deserialization again, so each
-                // invalid model consumes only one report entry.
-                foreach (JsonProperty provider in root.EnumerateObject())
-                {
-                    if (provider.Value.ValueKind != JsonValueKind.Object)
-                    {
-                        string providerPath = $"$.['{provider.Name}']";
-                        string providerDump = DumpAt(root, providerPath) ?? Trim(provider.Value.GetRawText());
-                        failures.Add($"endpoint: {endpoint} | JSON path: {providerPath} "
-                            + $"| gap: {GapFor(endpoint, providerPath, LastPathSegment(providerPath))} | object (trimmed): {Trim(providerDump)} "
-                            + $"| failure: Expected a provider object but found {provider.Value.ValueKind}.");
-                        continue;
-                    }
+            ApiJsonPath => StrictDeserializeApiJson(root, failures),
+            ModelsJsonPath => StrictDeserializeModelsJson(root, failures),
+            CatalogJsonPath => StrictDeserializeCatalogJson(root, failures),
+            _ => throw new InvalidOperationException($"The byte-level pass has no strict deserialization shape for '{endpoint}'."),
+        };
+    }
 
-                    if (provider.Value.TryGetProperty("models", out JsonElement apiModels))
-                    {
-                        if (apiModels.ValueKind != JsonValueKind.Object)
-                        {
-                            string modelsPath = $"$.['{provider.Name}'].models";
-                            string modelsDump = DumpAt(root, modelsPath) ?? Trim(apiModels.GetRawText());
-                            failures.Add($"endpoint: {endpoint} | JSON path: {modelsPath} "
-                                + $"| gap: {GapFor(endpoint, modelsPath, LastPathSegment(modelsPath))} | object (trimmed): {Trim(modelsDump)} "
-                                + $"| failure: Expected JSON object for \"models\" but found {apiModels.ValueKind}.");
-                            continue;
-                        }
+    private static int StrictDeserializeApiJson(JsonElement root, List<string> failures)
+    {
+        int deserialized = 0;
+        foreach (JsonProperty provider in root.EnumerateObject())
+        {
+            string providerPath = $"$.['{provider.Name}']";
+            if (provider.Value.ValueKind != JsonValueKind.Object)
+            {
+                AddStrictFailure(failures, ApiJsonPath, providerPath, root, provider.Value,
+                    $"Expected a provider object but found {provider.Value.ValueKind}.");
+                continue;
+            }
 
-                        foreach (JsonProperty model in apiModels.EnumerateObject())
-                        {
-                            string modelPath = $"$.['{provider.Name}'].models['{model.Name}']";
-                            if (model.Value.ValueKind == JsonValueKind.Null)
-                            {
-                                string modelDump = DumpAt(root, modelPath) ?? Trim(model.Value.GetRawText());
-                                failures.Add($"endpoint: {endpoint} | JSON path: {modelPath} "
-                                    + $"| gap: {GapFor(endpoint, modelPath, LastPathSegment(modelPath))} | object (trimmed): {Trim(modelDump)} "
-                                    + $"| failure: Strict deserialization returned null; expected a record object.");
-                                continue;
-                            }
+            if (provider.Value.TryGetProperty("models", out JsonElement apiModels)
+                && !StrictDeserializeProviderModelsMap(failures, ApiJsonPath, providerPath, apiModels, root, ref deserialized))
+            {
+                continue;
+            }
 
-                            if (model.Value.ValueKind != JsonValueKind.Object)
-                            {
-                                string modelDump = DumpAt(root, modelPath) ?? Trim(model.Value.GetRawText());
-                                failures.Add($"endpoint: {endpoint} | JSON path: {modelPath} "
-                                    + $"| gap: {GapFor(endpoint, modelPath, LastPathSegment(modelPath))} | object (trimmed): {Trim(modelDump)} "
-                                    + $"| failure: Expected a record object but found {model.Value.ValueKind}.");
-                                continue;
-                            }
-
-                            deserialized++;
-                            DeserializeStrict(failures, endpoint, modelPath, model.Value.GetRawText(),
-                                SchemaWalkJsonContext.Default.AIModelInfo, root);
-                            ValidateStrictModelCosts(failures, endpoint, modelPath, model.Value, root);
-                        }
-                    }
-
-                    deserialized++;
-                    DeserializeStrict(failures, endpoint, $"$.['{provider.Name}']",
-                        StripProviderModels(provider.Value), SchemaWalkJsonContext.Default.AIProviderInfo, root);
-                }
-
-                break;
-
-            case ModelsJsonPath:
-                // The model id map: the key becomes the id, so each record object deserializes as-is.
-                foreach (JsonProperty record in root.EnumerateObject())
-                {
-                    string recordPath = $"$.['{record.Name}']";
-                    if (record.Value.ValueKind == JsonValueKind.Null)
-                    {
-                        string dump = DumpAt(root, recordPath) ?? Trim(record.Value.GetRawText());
-                        failures.Add($"endpoint: {endpoint} | JSON path: {recordPath} "
-                            + $"| gap: {GapFor(endpoint, recordPath, LastPathSegment(recordPath))} | object (trimmed): {Trim(dump)} "
-                            + $"| failure: Strict deserialization returned null; expected a record object.");
-                        continue;
-                    }
-
-                    deserialized++;
-                    DeserializeStrict(failures, endpoint, recordPath, record.Value.GetRawText(),
-                        SchemaWalkJsonContext.Default.AIModelMetadata, root);
-                }
-
-                break;
-
-            case CatalogJsonPath:
-                // The catalog root itself must satisfy the strict AICatalog contract so unknown
-                // root members are rejected. Nested providers and models are validated by the
-                // wire-path checks below, so the root check normalizes those containers away
-                // instead of submitting them for deserialization again.
-                DeserializeStrict(failures, endpoint, "$",
-                    NormalizeCatalogRootForStrictCheck(root), SchemaWalkJsonContext.Default.AICatalog, root);
-
-                if (root.TryGetProperty("providers", out JsonElement providers)
-                    && providers.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (JsonProperty provider in providers.EnumerateObject())
-                    {
-                        if (provider.Value.ValueKind != JsonValueKind.Object)
-                        {
-                            string providerPath = $"$.providers['{provider.Name}']";
-                            string providerDump = DumpAt(root, providerPath) ?? Trim(provider.Value.GetRawText());
-                            failures.Add($"endpoint: {endpoint} | JSON path: {providerPath} "
-                                + $"| gap: {GapFor(endpoint, providerPath, LastPathSegment(providerPath))} | object (trimmed): {Trim(providerDump)} "
-                                + $"| failure: Expected a provider object but found {provider.Value.ValueKind}.");
-                            continue;
-                        }
-
-                        if (provider.Value.TryGetProperty("models", out JsonElement catalogModels))
-                        {
-                            if (catalogModels.ValueKind != JsonValueKind.Object)
-                            {
-                                string modelsPath = $"$.providers['{provider.Name}'].models";
-                                string modelsDump = DumpAt(root, modelsPath) ?? Trim(catalogModels.GetRawText());
-                                failures.Add($"endpoint: {endpoint} | JSON path: {modelsPath} "
-                                    + $"| gap: {GapFor(endpoint, modelsPath, LastPathSegment(modelsPath))} | object (trimmed): {Trim(modelsDump)} "
-                                    + $"| failure: Expected JSON object for \"models\" but found {catalogModels.ValueKind}.");
-                                continue;
-                            }
-                            else
-                            {
-                                foreach (JsonProperty model in catalogModels.EnumerateObject())
-                                {
-                                    string modelPath = $"$.providers['{provider.Name}'].models['{model.Name}']";
-                                    if (model.Value.ValueKind == JsonValueKind.Null)
-                                    {
-                                        string modelDump = DumpAt(root, modelPath) ?? Trim(model.Value.GetRawText());
-                                        failures.Add($"endpoint: {endpoint} | JSON path: {modelPath} "
-                                            + $"| gap: {GapFor(endpoint, modelPath, LastPathSegment(modelPath))} | object (trimmed): {Trim(modelDump)} "
-                                            + $"| failure: Strict deserialization returned null; expected a record object.");
-                                        continue;
-                                    }
-
-                                    if (model.Value.ValueKind != JsonValueKind.Object)
-                                    {
-                                        string modelDump = DumpAt(root, modelPath) ?? Trim(model.Value.GetRawText());
-                                        failures.Add($"endpoint: {endpoint} | JSON path: {modelPath} "
-                                            + $"| gap: {GapFor(endpoint, modelPath, LastPathSegment(modelPath))} | object (trimmed): {Trim(modelDump)} "
-                                            + $"| failure: Expected a record object but found {model.Value.ValueKind}.");
-                                        continue;
-                                    }
-
-                                    deserialized++;
-                                    DeserializeStrict(failures, endpoint, modelPath, model.Value.GetRawText(),
-                                        SchemaWalkJsonContext.Default.AIModelInfo, root);
-                                    ValidateStrictModelCosts(failures, endpoint, modelPath, model.Value, root);
-                                }
-                            }
-                        }
-
-                        deserialized++;
-                        DeserializeStrict(failures, endpoint, $"$.providers['{provider.Name}']",
-                            StripProviderModels(provider.Value), SchemaWalkJsonContext.Default.AIProviderInfo, root);
-                    }
-                }
-                else
-                {
-                    string actual = root.TryGetProperty("providers", out JsonElement actualProviders)
-                        ? actualProviders.ValueKind.ToString()
-                        : "missing";
-                    string dump = DumpAt(root, "$.providers") ?? Trim(root.GetRawText());
-                    failures.Add($"endpoint: {endpoint} | JSON path: $.providers | object (trimmed): {dump} "
-                        + $"| failure: Expected JSON object for \"providers\" but found {actual}.");
-                }
-
-                if (root.TryGetProperty("models", out JsonElement models)
-                    && models.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (JsonProperty record in models.EnumerateObject())
-                    {
-                        string recordPath = $"$.models['{record.Name}']";
-                        if (record.Value.ValueKind == JsonValueKind.Null)
-                        {
-                            string recordDump = DumpAt(root, recordPath) ?? Trim(record.Value.GetRawText());
-                            failures.Add($"endpoint: {endpoint} | JSON path: {recordPath} "
-                                + $"| gap: {GapFor(endpoint, recordPath, LastPathSegment(recordPath))} | object (trimmed): {Trim(recordDump)} "
-                                + $"| failure: Strict deserialization returned null; expected a record object.");
-                            continue;
-                        }
-
-                        deserialized++;
-                        DeserializeStrict(failures, endpoint, recordPath, record.Value.GetRawText(),
-                            SchemaWalkJsonContext.Default.AIModelMetadata, root);
-                    }
-                }
-                else
-                {
-                    string actual = root.TryGetProperty("models", out JsonElement actualModels)
-                        ? actualModels.ValueKind.ToString()
-                        : "missing";
-                    string dump = DumpAt(root, "$.models") ?? Trim(root.GetRawText());
-                    failures.Add($"endpoint: {endpoint} | JSON path: $.models | object (trimmed): {dump} "
-                        + $"| failure: Expected JSON object for \"models\" but found {actual}.");
-                }
-
-                break;
-
-            default:
-                throw new InvalidOperationException(
-                    $"The byte-level pass has no strict deserialization shape for '{endpoint}'.");
+            deserialized++;
+            DeserializeStrict(failures, ApiJsonPath, providerPath,
+                StripProviderModels(provider.Value), SchemaWalkJsonContext.Default.AIProviderInfo, root);
         }
 
         return deserialized;
+    }
+
+    private static int StrictDeserializeModelsJson(JsonElement root, List<string> failures)
+    {
+        int deserialized = 0;
+        foreach (JsonProperty record in root.EnumerateObject())
+        {
+            string recordPath = $"$.['{record.Name}']";
+            if (record.Value.ValueKind == JsonValueKind.Null)
+            {
+                AddStrictFailure(failures, ModelsJsonPath, recordPath, root, record.Value,
+                    "Strict deserialization returned null; expected a record object.");
+                continue;
+            }
+
+            deserialized++;
+            DeserializeStrict(failures, ModelsJsonPath, recordPath, record.Value.GetRawText(),
+                SchemaWalkJsonContext.Default.AIModelMetadata, root);
+        }
+
+        return deserialized;
+    }
+
+    private static int StrictDeserializeCatalogJson(JsonElement root, List<string> failures)
+    {
+        // The catalog root itself must satisfy the strict AICatalog contract so unknown
+        // root members are rejected. Nested providers and models are validated by the
+        // wire-path checks below, so the root check normalizes those containers away.
+        DeserializeStrict(failures, CatalogJsonPath, "$",
+            NormalizeCatalogRootForStrictCheck(root), SchemaWalkJsonContext.Default.AICatalog, root);
+
+        int deserialized = 0;
+        StrictDeserializeCatalogProviders(root, failures, ref deserialized);
+        StrictDeserializeCatalogModels(root, failures, ref deserialized);
+        return deserialized;
+    }
+
+    private static void StrictDeserializeCatalogProviders(JsonElement root, List<string> failures, ref int deserialized)
+    {
+        if (!root.TryGetProperty("providers", out JsonElement providers) || providers.ValueKind != JsonValueKind.Object)
+        {
+            string actual = root.TryGetProperty("providers", out JsonElement actualProviders) ? actualProviders.ValueKind.ToString() : "missing";
+            string dump = DumpAt(root, "$.providers") ?? Trim(root.GetRawText());
+            failures.Add($"endpoint: {CatalogJsonPath} | JSON path: $.providers | object (trimmed): {dump} "
+                + $"| failure: Expected JSON object for \"providers\" but found {actual}.");
+            return;
+        }
+
+        foreach (JsonProperty provider in providers.EnumerateObject())
+        {
+            string providerPath = $"$.providers['{provider.Name}']";
+            if (provider.Value.ValueKind != JsonValueKind.Object)
+            {
+                AddStrictFailure(failures, CatalogJsonPath, providerPath, root, provider.Value,
+                    $"Expected a provider object but found {provider.Value.ValueKind}.");
+                continue;
+            }
+
+            if (provider.Value.TryGetProperty("models", out JsonElement catalogModels)
+                && !StrictDeserializeProviderModelsMap(failures, CatalogJsonPath, providerPath, catalogModels, root, ref deserialized))
+            {
+                continue;
+            }
+
+            deserialized++;
+            DeserializeStrict(failures, CatalogJsonPath, providerPath,
+                StripProviderModels(provider.Value), SchemaWalkJsonContext.Default.AIProviderInfo, root);
+        }
+    }
+
+    private static void StrictDeserializeCatalogModels(JsonElement root, List<string> failures, ref int deserialized)
+    {
+        if (!root.TryGetProperty("models", out JsonElement models) || models.ValueKind != JsonValueKind.Object)
+        {
+            string actual = root.TryGetProperty("models", out JsonElement actualModels) ? actualModels.ValueKind.ToString() : "missing";
+            string dump = DumpAt(root, "$.models") ?? Trim(root.GetRawText());
+            failures.Add($"endpoint: {CatalogJsonPath} | JSON path: $.models | object (trimmed): {dump} "
+                + $"| failure: Expected JSON object for \"models\" but found {actual}.");
+            return;
+        }
+
+        foreach (JsonProperty record in models.EnumerateObject())
+        {
+            string recordPath = $"$.models['{record.Name}']";
+            if (record.Value.ValueKind == JsonValueKind.Null)
+            {
+                AddStrictFailure(failures, CatalogJsonPath, recordPath, root, record.Value,
+                    "Strict deserialization returned null; expected a record object.");
+                continue;
+            }
+
+            deserialized++;
+            DeserializeStrict(failures, CatalogJsonPath, recordPath, record.Value.GetRawText(),
+                SchemaWalkJsonContext.Default.AIModelMetadata, root);
+        }
+    }
+
+    private static bool StrictDeserializeProviderModelsMap(
+        List<string> failures,
+        string endpoint,
+        string providerPath,
+        JsonElement models,
+        JsonElement root,
+        ref int deserialized)
+    {
+        if (models.ValueKind != JsonValueKind.Object)
+        {
+            string modelsPath = $"{providerPath}.models";
+            AddStrictFailure(failures, endpoint, modelsPath, root, models,
+                $"Expected JSON object for \"models\" but found {models.ValueKind}.");
+            return false;
+        }
+
+        foreach (JsonProperty model in models.EnumerateObject())
+        {
+            string modelPath = $"{providerPath}.models['{model.Name}']";
+            if (model.Value.ValueKind == JsonValueKind.Null)
+            {
+                AddStrictFailure(failures, endpoint, modelPath, root, model.Value,
+                    "Strict deserialization returned null; expected a record object.");
+                continue;
+            }
+
+            if (model.Value.ValueKind != JsonValueKind.Object)
+            {
+                AddStrictFailure(failures, endpoint, modelPath, root, model.Value,
+                    $"Expected a record object but found {model.Value.ValueKind}.");
+                continue;
+            }
+
+            deserialized++;
+            DeserializeStrict(failures, endpoint, modelPath, model.Value.GetRawText(),
+                SchemaWalkJsonContext.Default.AIModelInfo, root);
+            ValidateStrictModelCosts(failures, endpoint, modelPath, model.Value, root);
+        }
+
+        return true;
+    }
+
+    private static void AddStrictFailure(
+        List<string> failures,
+        string endpoint,
+        string path,
+        JsonElement root,
+        JsonElement value,
+        string failure)
+    {
+        string dump = DumpAt(root, path) ?? Trim(value.GetRawText());
+        failures.Add($"endpoint: {endpoint} | JSON path: {path} "
+            + $"| gap: {GapFor(endpoint, path, LastPathSegment(path))} | object (trimmed): {Trim(dump)} "
+            + $"| failure: {failure}");
     }
 
     /// <summary>
@@ -2648,81 +2677,85 @@ public class LivePayloadTests
             if (character == '.')
             {
                 index++;
-                int start = index;
-                while (index < path.Length && path[index] != '.' && path[index] != '[')
-                {
-                    index++;
-                }
-
-                if (index > start)
-                {
-                    segments.Add(new PathSegment(path[start..index], IsIndex: false));
-                }
+                ReadDotSegment(path, segments, ref index);
             }
             else if (character == '[')
             {
                 index++;
-                if (index < path.Length && path[index] == '\'')
-                {
-                    index++;
-                    StringBuilder key = new();
-                    while (index < path.Length)
-                    {
-                        if (path[index] == '\\' && index + 1 < path.Length)
-                        {
-                            key.Append(path[index + 1]);
-                            index += 2;
-                            continue;
-                        }
-
-                        if (path[index] == '\'')
-                        {
-                            break;
-                        }
-
-                        key.Append(path[index]);
-                        index++;
-                    }
-
-                    index++; // closing quote
-                    if (index < path.Length && path[index] == ']')
-                    {
-                        index++;
-                    }
-
-                    segments.Add(new PathSegment(key.ToString(), IsIndex: false));
-                }
-                else
-                {
-                    int start = index;
-                    while (index < path.Length && path[index] != ']')
-                    {
-                        index++;
-                    }
-
-                    segments.Add(new PathSegment(path[start..index], IsIndex: true));
-                    if (index < path.Length)
-                    {
-                        index++; // closing bracket
-                    }
-                }
+                ReadBracketSegment(path, segments, ref index);
             }
             else
             {
-                int start = index;
-                while (index < path.Length && path[index] != '.' && path[index] != '[')
-                {
-                    index++;
-                }
-
-                if (index > start)
-                {
-                    segments.Add(new PathSegment(path[start..index], IsIndex: false));
-                }
+                ReadDotSegment(path, segments, ref index);
             }
         }
 
         return segments;
+    }
+
+    private static void ReadDotSegment(string path, List<PathSegment> segments, ref int index)
+    {
+        int start = index;
+        while (index < path.Length && path[index] != '.' && path[index] != '[')
+        {
+            index++;
+        }
+
+        if (index > start)
+        {
+            segments.Add(new PathSegment(path[start..index], IsIndex: false));
+        }
+    }
+
+    private static void ReadBracketSegment(string path, List<PathSegment> segments, ref int index)
+    {
+        if (index < path.Length && path[index] == '\'')
+        {
+            index++;
+            StringBuilder key = new();
+            while (index < path.Length)
+            {
+                if (path[index] == '\\' && index + 1 < path.Length)
+                {
+                    key.Append(path[index + 1]);
+                    index += 2;
+                    continue;
+                }
+
+                if (path[index] == '\'')
+                {
+                    break;
+                }
+
+                key.Append(path[index]);
+                index++;
+            }
+
+            if (index < path.Length)
+            {
+                index++; // closing quote
+            }
+
+            if (index < path.Length && path[index] == ']')
+            {
+                index++;
+            }
+
+            segments.Add(new PathSegment(key.ToString(), IsIndex: false));
+            return;
+        }
+
+        int start = index;
+        while (index < path.Length && path[index] != ']')
+        {
+            index++;
+        }
+
+        segments.Add(new PathSegment(path[start..index], IsIndex: true));
+        if (index < path.Length)
+        {
+            index++; // closing bracket
+        }
     }
 
     private static string Trimmed(JsonElement element) => Trim(element.GetRawText());
