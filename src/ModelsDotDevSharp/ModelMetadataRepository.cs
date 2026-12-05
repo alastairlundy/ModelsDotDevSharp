@@ -79,6 +79,6 @@ public class ModelMetadataRepository : IModelMetadataRepository
             }
         }
 
-        throw new ArgumentException($"Model metadata with Id of {id} not found.");
+        throw new ArgumentException($"Model metadata with Id of {id} not found.", nameof(id));
     }
 }
