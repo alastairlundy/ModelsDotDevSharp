@@ -71,10 +71,10 @@ public record AIModelMetadata
     public bool OpenWeights { get; set; }
 
     [JsonPropertyName("modalities")]
-    public AIModelModalities Modalities { get; set; } = null!;
+    public AIModelModalities? Modalities { get; set; } = null;
 
     [JsonPropertyName("limit")]
-    public AIModelLimit Limit { get; set; } = null!;
+    public AIModelLimit? Limit { get; set; } = null;
 
     [JsonPropertyName("weights")]
     public IReadOnlyList<AIModelWeightInfo>? Weights { get; set; }

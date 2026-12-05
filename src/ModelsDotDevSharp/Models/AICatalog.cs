@@ -27,8 +27,8 @@ namespace ModelsDotDevSharp;
 public record AICatalog
 {
     [JsonPropertyName("models")]
-    public Dictionary<string, AIModelMetadata> Models { get; set; } = new();
+    public IDictionary<string, AIModelMetadata> Models { get; set; } = new Dictionary<string, AIModelMetadata>(StringComparer.OrdinalIgnoreCase);
 
     [JsonPropertyName("providers")]
-    public Dictionary<string, AIProviderInfo> Providers { get; set; } = new();
+    public IDictionary<string, AIProviderInfo> Providers { get; set; } = new Dictionary<string, AIProviderInfo>(StringComparer.OrdinalIgnoreCase);
 }

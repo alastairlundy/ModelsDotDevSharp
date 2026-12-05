@@ -33,8 +33,8 @@ namespace ModelsDotDevSharp;
 public record AIModelModeProvider
 {
     [JsonPropertyName("body")]
-    public Dictionary<string, System.Text.Json.JsonElement>? Body { get; set; }
+    public IDictionary<string, System.Text.Json.JsonElement>? Body { get; set; }
 
     [JsonPropertyName("headers")]
-    public Dictionary<string, string>? Headers { get; set; }
+    public IDictionary<string, string>? Headers { get; set; }
 }

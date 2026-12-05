@@ -63,10 +63,10 @@ internal sealed class ModelsDevTransport : IModelsDevTransport
 
         HttpClient client = HttpClientHelper.CreateClient(_httpClientFactory, _options.Value);
 
-        using HttpResponseMessage response = await client.GetAsync(relativePath, cancellationToken);
+        using HttpResponseMessage response = await client.GetAsync(relativePath, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
-        TElement[]? elements = await response.Content.ReadFromJsonAsync(typeInfo, cancellationToken);
+        TElement[]? elements = await response.Content.ReadFromJsonAsync(typeInfo, cancellationToken).ConfigureAwait(false);
 
         return elements ?? Array.Empty<TElement>();
     }

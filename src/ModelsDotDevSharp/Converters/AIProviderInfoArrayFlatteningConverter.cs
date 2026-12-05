@@ -80,7 +80,7 @@ public sealed class AIProviderInfoArrayFlatteningConverter : JsonConverter<AIPro
         writer.WriteStartObject();
         foreach (AIProviderInfo provider in value)
         {
-            writer.WritePropertyName(provider.Id ?? string.Empty);
+            writer.WritePropertyName(provider.Id);
             JsonSerializer.Serialize(writer, provider, ModelInfoJsonContext.Default.AIProviderInfo);
         }
         writer.WriteEndObject();

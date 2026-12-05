@@ -51,7 +51,7 @@ public class ModelMetadataRepository : IModelMetadataRepository
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         AIModelMetadata[] models = await _transport.GetCollectionAsync(
-            "/models.json", ModelMetadataJsonContext.Default.AIModelMetadataArray, cancellationToken);
+            "/models.json", ModelMetadataJsonContext.Default.AIModelMetadataArray, cancellationToken).ConfigureAwait(false);
 
         foreach (AIModelMetadata model in models)
         {
@@ -69,11 +69,11 @@ public class ModelMetadataRepository : IModelMetadataRepository
     public async Task<AIModelMetadata> GetModelMetadataAsync(string id, CancellationToken cancellationToken = default)
     {
         AIModelMetadata[] models = await _transport.GetCollectionAsync(
-            "/models.json", ModelMetadataJsonContext.Default.AIModelMetadataArray, cancellationToken);
+            "/models.json", ModelMetadataJsonContext.Default.AIModelMetadataArray, cancellationToken).ConfigureAwait(false);
 
         foreach (AIModelMetadata model in models)
         {
-            if (model?.Id == id)
+            if (string.Equals(model.Id, id, StringComparison.OrdinalIgnoreCase))
             {
                 return model;
             }

@@ -50,9 +50,9 @@ public record AIModelCostInfo
     [JsonPropertyName("tiers")] 
     public AIModelCostTier[] Tiers { get; set; } = [];
 
-    public Dictionary<string, AIModelCostInfo> ContextOverrides { get; set; } = new();
+    public IDictionary<string, AIModelCostInfo> ContextOverrides { get; set; } = new Dictionary<string, AIModelCostInfo>(StringComparer.OrdinalIgnoreCase);
 
     [JsonExtensionData]
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public Dictionary<string, System.Text.Json.JsonElement>? ContextOverridesRaw { get; set; }
+    public IDictionary<string, System.Text.Json.JsonElement>? ContextOverridesRaw { get; set; }
 }

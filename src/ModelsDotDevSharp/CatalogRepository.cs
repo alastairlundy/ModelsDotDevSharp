@@ -55,29 +55,19 @@ public class CatalogRepository : ICatalogRepository
     {
         HttpClient client = HttpClientHelper.CreateClient(_httpClientFactory, _options.Value);
 
-        using HttpResponseMessage response = await client.GetAsync("/catalog.json", cancellationToken);
+        using HttpResponseMessage response = await client.GetAsync("/catalog.json", cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         AICatalog? catalog = await response.Content.ReadFromJsonAsync(
-            CatalogJsonContext.Default.AICatalog, cancellationToken);
+            CatalogJsonContext.Default.AICatalog, cancellationToken).ConfigureAwait(false);
 
         if (catalog is null)
             throw new InvalidDataException("The models.dev API response body was empty or deserialized to null.");
 
-        foreach (AIProviderInfo? provider in catalog.Providers?.Values ?? Enumerable.Empty<AIProviderInfo>())
+        foreach (AIProviderInfo provider in catalog.Providers.Values)
         {
-            if (provider is null)
+            foreach (AIModelInfo model in provider.Models)
             {
-                continue;
-            }
-
-            foreach (AIModelInfo? model in provider.Models ?? [])
-            {
-                if (model is null)
-                {
-                    continue;
-                }
-
                 CostProcessing.ProcessModel(model, CatalogJsonContext.Default.AIModelCostInfo);
             }
         }

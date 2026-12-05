@@ -56,11 +56,11 @@ public class ModelInfoRepository : IModelInfoRepository
         ArgumentNullException.ThrowIfNull(modelId);
         ArgumentNullException.ThrowIfNull(providerId);
 
-        AIProviderInfo provider = await GetProviderInfoByIdAsync(providerId, cancellationToken);
+        AIProviderInfo provider = await GetProviderInfoByIdAsync(providerId, cancellationToken).ConfigureAwait(false);
 
-        foreach (AIModelInfo model in provider.Models ?? [])
+        foreach (AIModelInfo model in provider.Models)
         {
-            if (model?.Id == modelId)
+            if (string.Equals(model.Id, modelId, StringComparison.OrdinalIgnoreCase))
             {
                 return model;
             }
@@ -81,11 +81,11 @@ public class ModelInfoRepository : IModelInfoRepository
     {
         ArgumentNullException.ThrowIfNull(providerId);
 
-        AIProviderInfo[] providers = await GetProviderInfosAsync(cancellationToken);
+        AIProviderInfo[] providers = await GetProviderInfosAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (AIProviderInfo provider in providers)
         {
-            if (provider?.Id == providerId)
+            if (string.Equals(provider.Id, providerId, StringComparison.OrdinalIgnoreCase))
             {
                 return provider;
             }
@@ -102,7 +102,7 @@ public class ModelInfoRepository : IModelInfoRepository
     public async IAsyncEnumerable<AIProviderInfo> EnumerateProviderInfosAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        AIProviderInfo[] providers = await GetProviderInfosAsync(cancellationToken);
+        AIProviderInfo[] providers = await GetProviderInfosAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (AIProviderInfo provider in providers)
         {
@@ -118,7 +118,7 @@ public class ModelInfoRepository : IModelInfoRepository
     public async Task<AIProviderInfo[]> GetProviderInfosAsync(CancellationToken cancellationToken = default)
     {
         AIProviderInfo[] providers = await _transport.GetCollectionAsync(
-            "/api.json", ModelInfoJsonContext.Default.AIProviderInfoArray, cancellationToken);
+            "/api.json", ModelInfoJsonContext.Default.AIProviderInfoArray, cancellationToken).ConfigureAwait(false);
 
         ProcessCosts(providers);
 
@@ -132,19 +132,11 @@ public class ModelInfoRepository : IModelInfoRepository
     /// <param name="providers">The providers whose model costs should be processed.</param>
     private static void ProcessCosts(AIProviderInfo[] providers)
     {
-        foreach (AIProviderInfo? provider in providers)
+        foreach (AIProviderInfo provider in providers)
         {
-            if (provider is null)
+            foreach (AIModelInfo model in provider.Models)
             {
-                continue;
-            }
-
-            foreach (AIModelInfo model in provider.Models ?? [])
-            {
-                if (model is not null)
-                {
-                    CostProcessing.ProcessModel(model, ModelInfoJsonContext.Default.AIModelCostInfo);
-                }
+                CostProcessing.ProcessModel(model, ModelInfoJsonContext.Default.AIModelCostInfo);
             }
         }
     }

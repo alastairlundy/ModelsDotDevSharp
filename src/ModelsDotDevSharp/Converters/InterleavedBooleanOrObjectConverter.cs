@@ -61,7 +61,7 @@ public sealed class InterleavedBooleanOrObjectConverter : JsonConverter<AIModelI
                 {
                     string propertyName = reader.GetString() ?? string.Empty;
                     reader.Read();
-                    if (propertyName == "field")
+                    if (string.Equals(propertyName, "field", StringComparison.OrdinalIgnoreCase))
                     {
                         if (reader.TokenType == JsonTokenType.String)
                         {
@@ -88,7 +88,7 @@ public sealed class InterleavedBooleanOrObjectConverter : JsonConverter<AIModelI
     {
         if (value == null)
         {
-            writer.WriteBooleanValue(false);
+            writer.WriteBooleanValue(value: false);
             return;
         }
 
@@ -100,7 +100,7 @@ public sealed class InterleavedBooleanOrObjectConverter : JsonConverter<AIModelI
 
         writer.WriteStartObject();
         writer.WritePropertyName("field");
-        writer.WriteStringValue(GetFieldString(value.Field!.Value));
+        writer.WriteStringValue(GetFieldString(value.Field.Value));
         writer.WriteEndObject();
     }
 
@@ -111,7 +111,7 @@ public sealed class InterleavedBooleanOrObjectConverter : JsonConverter<AIModelI
         {
             "reasoning_content" => AIModelInterleavedField.ReasoningContent,
             "reasoning_details" => AIModelInterleavedField.ReasoningDetails,
-            _ => null
+            _ => null,
         };
     }
 

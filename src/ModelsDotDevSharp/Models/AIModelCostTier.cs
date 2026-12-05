@@ -42,5 +42,5 @@ public record AIModelCostTier
     public decimal? ReasoningCostPerMillionTokens { get; set; }
 
     [JsonPropertyName("tier")]
-    public AIModelTierInfo TierInfo { get; set; } = null!;
+    public AIModelTierInfo? TierInfo { get; set; } = null;
 }

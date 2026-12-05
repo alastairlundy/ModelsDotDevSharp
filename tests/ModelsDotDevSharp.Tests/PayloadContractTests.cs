@@ -57,13 +57,13 @@ public class PayloadContractTests
                        "provider":{"shape":"responses"}}}}}
             """;
 
-        AIProviderInfo[] providers = JsonSerializer.Deserialize(body, ModelInfoJsonContext.Default.AIProviderInfoArray)!;
+        AIProviderInfo[]? providers = JsonSerializer.Deserialize(body, ModelInfoJsonContext.Default.AIProviderInfoArray);
 
-        AIModelInfo model = providers[0].Models[0];
-        await Assert.That(model.Status).IsEqualTo(AIModelStatus.Beta);
-        await Assert.That(model.ReasoningOptions![0].Type).IsEqualTo(AIModelReasoningOptionType.Effort);
-        await Assert.That(model.Interleaved!.Field).IsEqualTo(AIModelInterleavedField.ReasoningContent);
-        await Assert.That(model.ProviderOverride!.Shape).IsEqualTo(AIModelProviderShape.Responses);
+        AIModelInfo? model = providers?[0].Models[0];
+        await Assert.That(model?.Status).IsEqualTo(AIModelStatus.Beta);
+        await Assert.That(model?.ReasoningOptions?[0].Type).IsEqualTo(AIModelReasoningOptionType.Effort);
+        await Assert.That(model?.Interleaved?.Field).IsEqualTo(AIModelInterleavedField.ReasoningContent);
+        await Assert.That(model?.ProviderOverride?.Shape).IsEqualTo(AIModelProviderShape.Responses);
     }
 
     /// <summary>
@@ -87,14 +87,14 @@ public class PayloadContractTests
 
         try
         {
-            AIProviderInfo[] providers = JsonSerializer.Deserialize(body, ModelInfoJsonContext.Default.AIProviderInfoArray)!;
-            AIModelExperimentalMode mode = providers[0].Models[0].Experimental!.Modes!["fast"];
+            AIProviderInfo[]? providers = JsonSerializer.Deserialize(body, ModelInfoJsonContext.Default.AIProviderInfoArray);
+            AIModelExperimentalMode? mode = providers?[0].Models[0].Experimental?.Modes?["fast"];
 
-            await Assert.That(mode.Cost!.InputCostPerMillionTokens).IsEqualTo(0.2625m);
-            await Assert.That(mode.Cost.OutputCostPerMillionTokens).IsEqualTo(0.875m);
-            await Assert.That(mode.Cost.CacheReadPerMillionTokens).IsEqualTo(0.0525m);
-            await Assert.That(mode.Provider!.Body!["service_tier"].GetString()).IsEqualTo("priority");
-            await Assert.That(mode.Provider.Headers!["x-mode"]).IsEqualTo("fast");
+            await Assert.That(mode?.Cost?.InputCostPerMillionTokens).IsEqualTo(0.2625m);
+            await Assert.That(mode?.Cost?.OutputCostPerMillionTokens).IsEqualTo(0.875m);
+            await Assert.That(mode?.Cost?.CacheReadPerMillionTokens).IsEqualTo(0.0525m);
+            await Assert.That(mode?.Provider?.Body?["service_tier"].GetString()).IsEqualTo("priority");
+            await Assert.That(mode?.Provider?.Headers?["x-mode"]).IsEqualTo("fast");
         }
         catch (Exception exception)
         {
@@ -128,19 +128,19 @@ public class PayloadContractTests
 
         try
         {
-            AIModelInfo model = JsonSerializer
-                .Deserialize(body, ModelInfoJsonContext.Default.AIProviderInfoArray)![0].Models[0];
+            AIModelInfo? model = JsonSerializer
+                .Deserialize(body, ModelInfoJsonContext.Default.AIProviderInfoArray)?[0].Models[0];
 
-            await Assert.That(model.Type).IsEqualTo("chat");
-            await Assert.That(model.CanonicalModelId).IsEqualTo("openai/gpt-1");
-            await Assert.That(model.Limit!.ContextTokens).IsEqualTo(400000);
-            await Assert.That(model.Limit.OutputTokens).IsEqualTo(128000);
-            await Assert.That(model.Cost!.ReasoningCostPerMillionTokens).IsEqualTo(4.4m);
+            await Assert.That(model?.Type).IsEqualTo("chat");
+            await Assert.That(model?.CanonicalModelId).IsEqualTo("openai/gpt-1");
+            await Assert.That(model?.Limit?.ContextTokens).IsEqualTo(400000);
+            await Assert.That(model?.Limit?.OutputTokens).IsEqualTo(128000);
+            await Assert.That(model?.Cost?.ReasoningCostPerMillionTokens).IsEqualTo(4.4m);
 
-            AIModelCostTier tier = model.Cost.Tiers[0];
-            await Assert.That(tier.CacheReadPerMillionTokens).IsEqualTo(0.04m);
-            await Assert.That(tier.CacheWritePerMillionTokens).IsEqualTo(0.6m);
-            await Assert.That(tier.ReasoningCostPerMillionTokens).IsEqualTo(0.8m);
+            AIModelCostTier? tier = model?.Cost?.Tiers[0];
+            await Assert.That(tier?.CacheReadPerMillionTokens).IsEqualTo(0.04m);
+            await Assert.That(tier?.CacheWritePerMillionTokens).IsEqualTo(0.6m);
+            await Assert.That(tier?.ReasoningCostPerMillionTokens).IsEqualTo(0.8m);
         }
         catch (Exception exception)
         {
@@ -171,22 +171,21 @@ public class PayloadContractTests
 
         try
         {
-            AIModelMetadata metadata = JsonSerializer
-                .Deserialize(body, ModelMetadataJsonContext.Default.AIModelMetadataArray)![0];
+            AIModelMetadata? metadata = JsonSerializer.Deserialize(body, ModelMetadataJsonContext.Default.AIModelMetadataArray)?[0];
 
-            await Assert.That(metadata.Id).IsEqualTo("oai/gpt-1");
-            await Assert.That(metadata.Description).IsEqualTo("A helpful model");
-            await Assert.That(metadata.Type).IsEqualTo("chat");
-            await Assert.That(metadata.License).IsEqualTo("Apache-2.0");
+            await Assert.That(metadata?.Id).IsEqualTo("oai/gpt-1");
+            await Assert.That(metadata?.Description).IsEqualTo("A helpful model");
+            await Assert.That(metadata?.Type).IsEqualTo("chat");
+            await Assert.That(metadata?.License).IsEqualTo("Apache-2.0");
 
-            AIModelLinkInfo link = metadata.Links![0];
-            await Assert.That(link.Label).IsEqualTo("Model docs");
-            await Assert.That(link.Url).IsEqualTo("https://example.com/docs");
-            await Assert.That(link.LinkType).IsEqualTo("docs");
+            AIModelLinkInfo? link = metadata?.Links?[0];
+            await Assert.That(link?.Label).IsEqualTo("Model docs");
+            await Assert.That(link?.Url).IsEqualTo("https://example.com/docs");
+            await Assert.That(link?.LinkType).IsEqualTo("docs");
 
-            AIModelWeightInfo weight = metadata.Weights![0];
-            await Assert.That(weight.Format).IsEqualTo("safetensors");
-            await Assert.That(weight.Quantization).IsEqualTo("fp8");
+            AIModelWeightInfo? weight = metadata?.Weights?[0];
+            await Assert.That(weight?.Format).IsEqualTo("safetensors");
+            await Assert.That(weight?.Quantization).IsEqualTo("fp8");
         }
         catch (Exception exception)
         {
@@ -221,12 +220,12 @@ public class PayloadContractTests
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
-        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync();
-        AIModelInfo byId = await modelInfo.GetModelInfoByIdAsync("openai", "gpt-1");
+        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync().ConfigureAwait(true);
+        AIModelInfo byId = await modelInfo.GetModelInfoByIdAsync("openai", "gpt-1").ConfigureAwait(true);
         IAsyncEnumerable<AIProviderInfo> enumerated = modelInfo.EnumerateProviderInfosAsync();
 
         List<AIModelInfo> observed = [providers[0].Models[0], byId];
-        await foreach (AIProviderInfo p in enumerated)
+        await foreach (AIProviderInfo p in enumerated.ConfigureAwait(true))
         {
             observed.AddRange(p.Models);
         }
@@ -235,7 +234,7 @@ public class PayloadContractTests
 
         foreach (AIModelInfo model in observed)
         {
-            await Assert.That(model.Cost!.ContextOverridesRaw).IsNull();
+            await Assert.That(model.Cost.ContextOverridesRaw).IsNull();
             await Assert.That(model.Cost.ContextOverrides.Keys).Contains("200k");
             await Assert.That(model.Cost.ContextOverrides["200k"].InputCostPerMillionTokens).IsEqualTo(0.4m);
         }

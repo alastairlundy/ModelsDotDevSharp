@@ -31,7 +31,7 @@ using Contexts;
 
 public sealed class ModelsJsonFlatteningConverter : JsonConverter<AIModelMetadata[]>
 {
-    public override AIModelMetadata[]? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    public override AIModelMetadata[] Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType != JsonTokenType.StartObject)
         {

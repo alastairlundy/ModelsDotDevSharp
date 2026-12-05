@@ -58,8 +58,8 @@ public class TransportPolicyTests
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
         IModelMetadataRepository modelMetadata = provider.GetRequiredService<IModelMetadataRepository>();
 
-        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync();
-        AIModelMetadata[] models = await modelMetadata.EnumerateModelMetadataAsync().ToArrayAsync();
+        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync().ConfigureAwait(true);
+        AIModelMetadata[] models = await modelMetadata.EnumerateModelMetadataAsync().ToArrayAsync().ConfigureAwait(true);
 
         await Assert.That(providers).IsEmpty();
         await Assert.That(models).IsEmpty();
@@ -79,7 +79,7 @@ public class TransportPolicyTests
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
         IModelMetadataRepository modelMetadata = provider.GetRequiredService<IModelMetadataRepository>();
 
-        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync();
+        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync().ConfigureAwait(true);
         IAsyncEnumerable<AIModelMetadata> models = modelMetadata.EnumerateModelMetadataAsync();
 
         await Assert.That(providers).IsEmpty();
@@ -94,7 +94,7 @@ public class TransportPolicyTests
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
-        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync();
+        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync().ConfigureAwait(true);
 
         await Assert.That(providers.Length).IsEqualTo(1);
         await Assert.That(providers[0].Id).IsEqualTo("openai");
@@ -113,7 +113,7 @@ public class TransportPolicyTests
         // The real transport stays wired here; only its HTTP dependency is canned.
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
-        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync();
+        AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync().ConfigureAwait(true);
 
         await Assert.That(providers).IsEmpty();
         await Assert.That(handler.RequestedPaths.Length).IsEqualTo(1);
@@ -130,7 +130,7 @@ public class TransportPolicyTests
         ICatalogRepository catalog = provider.GetRequiredService<ICatalogRepository>();
 
         await Assert.ThrowsAsync<InvalidDataException>(() => catalog.GetCatalogAsync())
-            .WithMessage(UnifiedNullBodyMessage);
+            .WithMessage(UnifiedNullBodyMessage, StringComparison.OrdinalIgnoreCase);
 
         await Assert.That(handler.RequestedPaths.Length).IsEqualTo(1);
         await Assert.That(handler.RequestedPaths[0]).IsEqualTo("/catalog.json");
@@ -144,7 +144,7 @@ public class TransportPolicyTests
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
-        AIProviderInfo providerInfo = await modelInfo.GetProviderInfoByIdAsync("openai");
+        AIProviderInfo providerInfo = await modelInfo.GetProviderInfoByIdAsync("openai").ConfigureAwait(true);
 
         await Assert.That(providerInfo.Id).IsEqualTo("openai");
     }
@@ -168,7 +168,7 @@ public class TransportPolicyTests
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
-        AIModelInfo model = await modelInfo.GetModelInfoByIdAsync("openai", "gpt-1");
+        AIModelInfo model = await modelInfo.GetModelInfoByIdAsync("openai", "gpt-1").ConfigureAwait(true);
 
         await Assert.That(model.Id).IsEqualTo("gpt-1");
     }
@@ -192,7 +192,7 @@ public class TransportPolicyTests
 
         IModelMetadataRepository modelMetadata = provider.GetRequiredService<IModelMetadataRepository>();
 
-        AIModelMetadata metadata = await modelMetadata.GetModelMetadataAsync("oai/gpt-1");
+        AIModelMetadata metadata = await modelMetadata.GetModelMetadataAsync("oai/gpt-1").ConfigureAwait(true);
 
         await Assert.That(metadata.Id).IsEqualTo("oai/gpt-1");
     }
@@ -237,7 +237,7 @@ public class TransportPolicyTests
         {
             _requestedPaths.Add(relativePath);
 
-            TElement[]? decoded = JsonSerializer.Deserialize(requestedPath == relativePath ? body : "{}", typeInfo);
+            TElement[]? decoded = JsonSerializer.Deserialize(string.Equals(requestedPath, relativePath, StringComparison.OrdinalIgnoreCase) ? body : "{}", typeInfo);
             return Task.FromResult(decoded ?? []);
         }
     }

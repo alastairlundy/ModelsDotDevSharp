@@ -44,7 +44,7 @@ namespace ModelsDotDevSharp.Tests;
 /// real model with no sampling draw: no throw during deserialization, no extension-data residue on any
 /// cost object, every JSON key mapping to a property through the SchemaWalk machinery, and generic
 /// value assertions - dates parse, enums within closed sets, costs non-negative, reasoning option
-/// min <= max where both present, and interleaved boolean-or-object consistency. Because the
+/// min is less than or equal to max where both present, and interleaved boolean-or-object consistency. Because the
 /// repositories expose no raw bytes, the byte-level layer fetches each endpoint a second time per
 /// run, deserializes those bytes with the strict test context, and hosts the two-directional drift
 /// check with JSON paths.
@@ -123,7 +123,7 @@ public class LivePayloadTests
         // The smoke path exercises the real HTTP request path through the repository, so the
         // replay-based comparisons below have a live baseline to trust.
         IModelInfoRepository repository = services.GetRequiredService<IModelInfoRepository>();
-        AIProviderInfo[] providers = await RetryAsync(() => repository.GetProviderInfosAsync(), ApiJsonPath);
+        AIProviderInfo[] providers = await RetryAsync(() => repository.GetProviderInfosAsync(), ApiJsonPath).ConfigureAwait(true);
 
         await Assert.That(providers.Length).IsGreaterThan(0);
         await Assert.That(providers.Any(provider => provider.Models is { Length: > 0 })).IsTrue();
@@ -143,13 +143,13 @@ public class LivePayloadTests
             services,
             ApiJsonPath,
             static replay => replay.GetRequiredService<IModelInfoRepository>().GetProviderInfosAsync(),
-            ApiJsonGaps);
+            ApiJsonGaps).ConfigureAwait(true);
 
         AIProviderInfo[] providers = live.Value;
         await Assert.That(providers.Length).IsGreaterThan(0);
         await Assert.That(providers.All(provider => !string.IsNullOrWhiteSpace(provider.Id))).IsTrue();
         await Assert.That(providers.All(provider => !string.IsNullOrWhiteSpace(provider.Name))).IsTrue();
-        await Assert.That(providers.All(provider => provider.Models is not null && provider.Models.Length > 0)).IsTrue();
+        await Assert.That(providers.All(provider => provider.Models.Length > 0)).IsTrue();
     }
 
     /// <summary>
@@ -165,14 +165,14 @@ public class LivePayloadTests
             services,
             ApiJsonPath,
             static replay => replay.GetRequiredService<IModelInfoRepository>().GetProviderInfosAsync(),
-            ApiJsonGaps);
+            ApiJsonGaps).ConfigureAwait(true);
 
         AIProviderInfo first = live.Value[0];
         AIProviderInfo byId = await FetchFromReplayAsync(
             live,
             ApiJsonPath,
             replay => replay.GetRequiredService<IModelInfoRepository>().GetProviderInfoByIdAsync(first.Id),
-            ApiJsonGaps);
+            ApiJsonGaps).ConfigureAwait(true);
 
         await Assert.That(byId.Id).IsEqualTo(first.Id);
         await Assert.That(byId.Name).IsEqualTo(first.Name);
@@ -192,7 +192,7 @@ public class LivePayloadTests
             services,
             ApiJsonPath,
             static replay => replay.GetRequiredService<IModelInfoRepository>().GetProviderInfosAsync(),
-            ApiJsonGaps);
+            ApiJsonGaps).ConfigureAwait(true);
 
         AIProviderInfo owner = live.Value.FirstOrDefault(provider => provider.Models is { Length: > 0 })
             ?? throw new InvalidOperationException(
@@ -203,7 +203,7 @@ public class LivePayloadTests
             live,
             ApiJsonPath,
             replay => replay.GetRequiredService<IModelInfoRepository>().GetModelInfoByIdAsync(owner.Id, expected.Id),
-            ApiJsonGaps);
+            ApiJsonGaps).ConfigureAwait(true);
 
         await Assert.That(actual.Id).IsEqualTo(expected.Id);
         await Assert.That(actual.Name).IsEqualTo(expected.Name);
@@ -222,18 +222,18 @@ public class LivePayloadTests
             services,
             ApiJsonPath,
             static replay => replay.GetRequiredService<IModelInfoRepository>().GetProviderInfosAsync(),
-            ApiJsonGaps);
+            ApiJsonGaps).ConfigureAwait(true);
 
         AIProviderInfo[] enumerated = await FetchFromReplayAsync(
             live,
             ApiJsonPath,
             static async replay => await replay.GetRequiredService<IModelInfoRepository>()
-                .EnumerateProviderInfosAsync().ToArrayAsync(),
-            ApiJsonGaps);
+                .EnumerateProviderInfosAsync().ToArrayAsync().ConfigureAwait(true),
+            ApiJsonGaps).ConfigureAwait(true);
 
         await Assert.That(enumerated.Length).IsEqualTo(live.Value.Length);
         await Assert.That(
-            enumerated.Select(provider => provider.Id).ToHashSet()
+            enumerated.Select(provider => provider.Id).ToHashSet(StringComparer.OrdinalIgnoreCase)
                 .SetEquals(live.Value.Select(provider => provider.Id))).IsTrue();
     }
 
@@ -252,8 +252,8 @@ public class LivePayloadTests
             services,
             ModelsJsonPath,
             static async replay => await replay.GetRequiredService<IModelMetadataRepository>()
-                .EnumerateModelMetadataAsync().ToArrayAsync(),
-            ModelsJsonGaps);
+                .EnumerateModelMetadataAsync().ToArrayAsync().ConfigureAwait(true),
+            ModelsJsonGaps).ConfigureAwait(true);
 
         await Assert.That(live.Value.Length).IsGreaterThan(0);
         await Assert.That(live.Value.All(
@@ -264,7 +264,7 @@ public class LivePayloadTests
             live,
             ModelsJsonPath,
             replay => replay.GetRequiredService<IModelMetadataRepository>().GetModelMetadataAsync(first.Id!),
-            ModelsJsonGaps);
+            ModelsJsonGaps).ConfigureAwait(true);
 
         await Assert.That(resolved.Id).IsEqualTo(first.Id);
         await Assert.That(resolved.Name).IsEqualTo(first.Name);
@@ -284,21 +284,21 @@ public class LivePayloadTests
             services,
             CatalogJsonPath,
             static replay => replay.GetRequiredService<ICatalogRepository>().GetCatalogAsync(),
-            CatalogGaps);
+            CatalogGaps).ConfigureAwait(true);
 
         AICatalog catalog = live.Value;
         await Assert.That(catalog.Providers.Count).IsGreaterThan(0);
         await Assert.That(catalog.Models.Count).IsGreaterThan(0);
         await Assert.That(catalog.Providers.Values.All(
-            provider => provider.Models is not null && provider.Models.Length > 0)).IsTrue();
+            provider => provider.Models.Length > 0)).IsTrue();
         await Assert.That(catalog.Models.Keys.All(key => key.Contains('/'))).IsTrue();
         await Assert.That(catalog.Models.Values.All(
-            metadata => metadata is not null && !string.IsNullOrWhiteSpace(metadata.Name))).IsTrue();
+            metadata => !string.IsNullOrWhiteSpace(metadata.Name))).IsTrue();
     }
 
     /// <summary>
     /// Step 3 - exhaustive invariant loop over every real model on <c>/api.json</c> (no sampling
-    /// draw): identity, dates parse, enums within closed sets, reasoning option min <= max,
+    /// draw): identity, dates parse, enums within closed sets, reasoning option min is less than or equals to max,
     /// interleaved boolean-or-object consistency, the limit block, the experimental mode
     /// <c>{cost, provider}</c> shape, non-negative costs, no extension-data residue on any reachable
     /// cost object, and a wire echo for every cost and drift-listed scalar. Each failure carries the
@@ -313,7 +313,7 @@ public class LivePayloadTests
             services,
             ApiJsonPath,
             static replay => replay.GetRequiredService<IModelInfoRepository>().GetProviderInfosAsync(),
-            ApiJsonGaps);
+            ApiJsonGaps).ConfigureAwait(true);
 
         Dictionary<string, AIProviderInfo> providersById = new(StringComparer.Ordinal);
         foreach (AIProviderInfo provider in live.Value)
@@ -341,7 +341,7 @@ public class LivePayloadTests
             }
 
             Dictionary<string, AIModelInfo> modelsById = new(StringComparer.Ordinal);
-            foreach (AIModelInfo model in provider.Models ?? [])
+            foreach (AIModelInfo model in provider.Models)
             {
                 modelsById.TryAdd(model.Id, model);
             }
@@ -385,8 +385,8 @@ public class LivePayloadTests
             services,
             ModelsJsonPath,
             static async replay => await replay.GetRequiredService<IModelMetadataRepository>()
-                .EnumerateModelMetadataAsync().ToArrayAsync(),
-            ModelsJsonGaps);
+                .EnumerateModelMetadataAsync().ToArrayAsync().ConfigureAwait(true),
+            ModelsJsonGaps).ConfigureAwait(true);
 
         Dictionary<string, AIModelMetadata> byId = new(StringComparer.Ordinal);
         foreach (AIModelMetadata metadata in live.Value)
@@ -437,7 +437,7 @@ public class LivePayloadTests
             services,
             CatalogJsonPath,
             static replay => replay.GetRequiredService<ICatalogRepository>().GetCatalogAsync(),
-            CatalogGaps);
+            CatalogGaps).ConfigureAwait(true);
 
         AICatalog catalog = live.Value;
         List<InvariantFailure> failures = [];
@@ -471,7 +471,7 @@ public class LivePayloadTests
                 }
 
                 Dictionary<string, AIModelInfo> modelsById = new(StringComparer.Ordinal);
-                foreach (AIModelInfo model in provider.Models ?? [])
+                foreach (AIModelInfo model in provider.Models)
                 {
                     modelsById.TryAdd(model.Id, model);
                 }
@@ -507,7 +507,7 @@ public class LivePayloadTests
             foreach (JsonProperty modelEntry in rawCatalogModels.EnumerateObject())
             {
                 string path = $"$.models['{modelEntry.Name}']";
-                if (!catalog.Models.TryGetValue(modelEntry.Name, out AIModelMetadata? mapped) || mapped is null)
+                if (!catalog.Models.TryGetValue(modelEntry.Name, out AIModelMetadata? mapped))
                 {
                     Fail(failures, path,
                         $"model '{modelEntry.Name}' from the wire is missing from the catalog's canonical view",
@@ -539,9 +539,9 @@ public class LivePayloadTests
     {
         using ServiceProvider services = BuildLiveProvider();
 
-        JsonElement apiJson = await RetryAsync(() => FetchRawJsonAsync(services, ApiJsonPath), ApiJsonPath);
-        JsonElement modelsJson = await RetryAsync(() => FetchRawJsonAsync(services, ModelsJsonPath), ModelsJsonPath);
-        JsonElement catalogJson = await RetryAsync(() => FetchRawJsonAsync(services, CatalogJsonPath), CatalogJsonPath);
+        JsonElement apiJson = await RetryAsync(() => FetchRawJsonAsync(services, ApiJsonPath), ApiJsonPath).ConfigureAwait(true);
+        JsonElement modelsJson = await RetryAsync(() => FetchRawJsonAsync(services, ModelsJsonPath), ModelsJsonPath).ConfigureAwait(true);
+        JsonElement catalogJson = await RetryAsync(() => FetchRawJsonAsync(services, CatalogJsonPath), CatalogJsonPath).ConfigureAwait(true);
 
         List<string> failures = [];
         CollectUnmappedKeys(failures, ApiJsonPath, SchemaWalk.WalkApiJson(apiJson), apiJson);
@@ -579,7 +579,7 @@ public class LivePayloadTests
     {
         using ServiceProvider services = BuildLiveProvider();
 
-        (string Endpoint, JsonElement Root)[] payloads = await FetchByteLevelPayloadsAsync(services);
+        (string Endpoint, JsonElement Root)[] payloads = await FetchByteLevelPayloadsAsync(services).ConfigureAwait(true);
 
         foreach ((string endpoint, JsonElement root) in payloads)
         {
@@ -612,7 +612,7 @@ public class LivePayloadTests
     public async Task ByteLevelStrictDeserialization_RejectsUnknownMembersWithJsonPaths()
     {
         using ServiceProvider services = BuildLiveProvider();
-        (string Endpoint, JsonElement Root)[] payloads = await FetchByteLevelPayloadsAsync(services);
+        (string Endpoint, JsonElement Root)[] payloads = await FetchByteLevelPayloadsAsync(services).ConfigureAwait(true);
 
         List<string> failures = [];
         int deserialized = 0;
@@ -645,7 +645,7 @@ public class LivePayloadTests
     public async Task ByteLevelSchemaWalk_ReportsBothDriftDirectionsWithJsonPathsAndNamedGaps()
     {
         using ServiceProvider services = BuildLiveProvider();
-        (string Endpoint, JsonElement Root)[] payloads = await FetchByteLevelPayloadsAsync(services);
+        (string Endpoint, JsonElement Root)[] payloads = await FetchByteLevelPayloadsAsync(services).ConfigureAwait(true);
 
         IReadOnlyList<SchemaWalkAllowlistEntry> allowlist = SchemaWalkAllowlist.Entries;
         await Assert.That(allowlist.All(entry => !string.IsNullOrWhiteSpace(entry.Reason))).IsTrue();
@@ -707,7 +707,7 @@ public class LivePayloadTests
         {
             try
             {
-                return await operation();
+                return await operation().ConfigureAwait(true);
             }
             catch (Exception exception) when (IsTransientNetworkFailure(exception))
             {
@@ -719,7 +719,7 @@ public class LivePayloadTests
                         exception);
                 }
 
-                await Task.Delay(RetryDelay);
+                await Task.Delay(RetryDelay).ConfigureAwait(true);
             }
         }
     }
@@ -747,16 +747,16 @@ public class LivePayloadTests
         using HttpClient client = factory.CreateClient();
         client.BaseAddress = new Uri(options.BaseAddress, UriKind.Absolute);
 
-        using HttpResponseMessage response = await client.GetAsync(relativePath);
+        using HttpResponseMessage response = await client.GetAsync(relativePath).ConfigureAwait(true);
         response.EnsureSuccessStatusCode();
 
-        return await response.Content.ReadAsStringAsync();
+        return await response.Content.ReadAsStringAsync().ConfigureAwait(true);
     }
 
     /// <summary>Fetches the raw bytes of one endpoint through the suite's own configured client.</summary>
     private static async Task<JsonElement> FetchRawJsonAsync(ServiceProvider services, string relativePath)
     {
-        string body = await FetchRawBodyAsync(services, relativePath);
+        string body = await FetchRawBodyAsync(services, relativePath).ConfigureAwait(true);
         using JsonDocument document = JsonDocument.Parse(body);
         return document.RootElement.Clone();
     }
@@ -774,7 +774,7 @@ public class LivePayloadTests
         Func<IServiceProvider, Task<T>> fetch,
         string gap)
     {
-        string body = await RetryAsync(() => FetchRawBodyAsync(services, relativePath), relativePath);
+        string body = await RetryAsync(() => FetchRawBodyAsync(services, relativePath), relativePath).ConfigureAwait(true);
         JsonElement root;
         using (JsonDocument document = JsonDocument.Parse(body))
         {
@@ -782,7 +782,7 @@ public class LivePayloadTests
         }
 
         using ServiceProvider replay = BuildReplayProvider(body, relativePath);
-        T value = await FetchFromRepositoryAsync(relativePath, () => fetch(replay), gap, root);
+        T value = await FetchFromRepositoryAsync(relativePath, () => fetch(replay), gap, root).ConfigureAwait(true);
         return new LiveFetch<T>(value, root, body);
     }
 
@@ -797,7 +797,7 @@ public class LivePayloadTests
         string gap)
     {
         using ServiceProvider replay = BuildReplayProvider(live.Body, relativePath);
-        return await FetchFromRepositoryAsync(relativePath, () => fetch(replay), gap, live.Root);
+        return await FetchFromRepositoryAsync(relativePath, () => fetch(replay), gap, live.Root).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -821,7 +821,7 @@ public class LivePayloadTests
     {
         try
         {
-            return await RetryAsync(fetch, relativePath);
+            return await RetryAsync(fetch, relativePath).ConfigureAwait(true);
         }
         catch (JsonException exception)
         {
@@ -862,7 +862,7 @@ public class LivePayloadTests
                     + " Replays only serve a GET to the captured endpoint, so the requested URI signals a wrong-endpoint repository call.");
             }
 
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
                 RequestMessage = request,
@@ -912,10 +912,7 @@ public class LivePayloadTests
         {
             for (int index = 0; index < options.Length; index++)
             {
-                if (options[index] is not null)
-                {
-                    CheckEnum(failures, $"{path}.reasoning_options[{index}]", "type", options[index].Type, rawModel);
-                }
+                CheckEnum(failures, $"{path}.reasoning_options[{index}]", "type", options[index].Type, rawModel);
             }
         }
 
@@ -1071,15 +1068,13 @@ public class LivePayloadTests
 
         // Blocks the canonical view needs must not silently deserialise to null when the wire carries them.
         if (rawMetadata.TryGetProperty("modalities", out JsonElement rawModalities)
-            && rawModalities.ValueKind == JsonValueKind.Object
-            && metadata.Modalities is null)
+            && rawModalities.ValueKind == JsonValueKind.Object)
         {
             Fail(failures, $"{path}.modalities", "wire `modalities` did not map to AIModelModalities", rawMetadata);
         }
 
         if (rawMetadata.TryGetProperty("limit", out JsonElement rawLimit)
-            && rawLimit.ValueKind == JsonValueKind.Object
-            && metadata.Limit is null)
+            && rawLimit.ValueKind == JsonValueKind.Object)
         {
             Fail(failures, $"{path}.limit", "wire `limit` did not map to AIModelLimit", rawMetadata);
         }
@@ -1091,17 +1086,15 @@ public class LivePayloadTests
     /// Sweeps every cost reachable from a model - base cost, experimental mode costs, and every
     /// nested context override - asserting no extension-data residue survives post-processing and no
     /// cost field is negative. The sweep is driven by the mapped tree, so it covers every cost object
-    /// whether or not the wire echo above looked at it.
+    /// whether the wire echo above looked at it.
     /// </summary>
     private static List<InvariantFailure> SweepMappedCosts(AIModelInfo model, string path, JsonElement dump)
     {
         List<InvariantFailure> failures = [];
         Stack<(AIModelCostInfo Cost, string CostPath)> pending = new();
 
-        if (model.Cost is { } baseCost)
-        {
+        if (model.Cost is { } baseCost) 
             pending.Push((baseCost, $"{path}.cost"));
-        }
 
         if (model.Experimental?.Modes is { } modes)
         {
@@ -1121,8 +1114,7 @@ public class LivePayloadTests
             if (cost.ContextOverridesRaw is not null)
             {
                 Fail(failures, costPath,
-                    "extension-data residue: `context_over_*` keys remain in ContextOverridesRaw instead of "
-                    + "resolving into the typed ContextOverrides tree",
+                    "extension-data residue: `context_over_*` keys remain in ContextOverridesRaw instead of resolving into the typed ContextOverrides tree",
                     dump);
             }
 
@@ -1134,15 +1126,9 @@ public class LivePayloadTests
                 }
             }
 
-            AIModelCostTier[] tiers = cost.Tiers ?? [];
+            AIModelCostTier[] tiers = cost.Tiers;
             for (int index = 0; index < tiers.Length; index++)
             {
-                if (tiers[index] is null)
-                {
-                    Fail(failures, $"{costPath}.tiers[{index}]", "a tier deserialized to null", dump);
-                    continue;
-                }
-
                 foreach (string key in TierWireKeys)
                 {
                     if (TierValue(tiers[index], key) is { } value && value < 0)
@@ -1182,7 +1168,7 @@ public class LivePayloadTests
 
         if (rawCost.TryGetProperty("tiers", out JsonElement rawTiers) && rawTiers.ValueKind is not JsonValueKind.Null)
         {
-            AIModelCostTier[] mappedTiers = mapped.Tiers ?? [];
+            AIModelCostTier[] mappedTiers = mapped.Tiers;
             if (rawTiers.ValueKind != JsonValueKind.Array)
             {
                 Fail(failures, $"{path}.tiers", $"`tiers` arrived as {rawTiers.ValueKind}", dump);
@@ -1206,10 +1192,6 @@ public class LivePayloadTests
                     {
                         Fail(failures, tierPath, $"a tier arrived as {rawTier.ValueKind}", dump);
                     }
-                    else if (tier is null)
-                    {
-                        Fail(failures, tierPath, "a tier deserialized to null", dump);
-                    }
                     else
                     {
                         foreach (string key in TierWireKeys)
@@ -1218,8 +1200,7 @@ public class LivePayloadTests
                         }
 
                         if (rawTier.TryGetProperty("tier", out JsonElement rawTierInfo)
-                            && rawTierInfo.ValueKind == JsonValueKind.Object
-                            && tier.TierInfo is null)
+                            && rawTierInfo.ValueKind == JsonValueKind.Object)
                         {
                             Fail(failures, $"{tierPath}.tier", "wire tier info did not map to AIModelTierInfo", dump);
                         }
@@ -1251,7 +1232,7 @@ public class LivePayloadTests
                 continue;
             }
 
-            if (!mapped.ContextOverrides.TryGetValue(suffix, out AIModelCostInfo? resolved) || resolved is null)
+            if (!mapped.ContextOverrides.TryGetValue(suffix, out AIModelCostInfo? resolved))
             {
                 Fail(failures, $"{path}.{member.Name}",
                     $"wire key `{member.Name}` did not resolve into ContextOverrides[\"{suffix}\"]", dump);
@@ -1437,12 +1418,7 @@ public class LivePayloadTests
         {
             for (int index = 0; index < options.Length; index++)
             {
-                AIModelReasoningOption? option = options[index];
-                if (option is null)
-                {
-                    Fail(failures, $"{path}.reasoning_options[{index}]", "a reasoning option deserialized to null", rawModel);
-                    continue;
-                }
+                AIModelReasoningOption option = options[index];
 
                 if (option.Min is { } min && option.Max is { } max && min > max)
                 {
@@ -1562,8 +1538,7 @@ public class LivePayloadTests
             string modePath = $"{modesPath}.{rawMode.Name}";
 
             if (modes is null
-                || !modes.TryGetValue(rawMode.Name, out AIModelExperimentalMode? mode)
-                || mode is null)
+                || !modes.TryGetValue(rawMode.Name, out AIModelExperimentalMode? mode))
             {
                 Fail(failures, modePath,
                     $"experimental mode '{rawMode.Name}' from the wire did not survive the pipeline", rawModel);
@@ -1852,24 +1827,24 @@ public class LivePayloadTests
             return "tier `cache_read`/`cache_write`/`reasoning`";
         }
 
-        if (key == "reasoning")
+        if (string.Equals(key, "reasoning", StringComparison.OrdinalIgnoreCase))
         {
             return path.Contains(".cost", StringComparison.Ordinal) || path.Contains(".tiers[", StringComparison.Ordinal)
                 ? "cost `reasoning`, tier `cache_read`/`cache_write`/`reasoning`"
                 : "cost `reasoning`";
         }
 
-        if (key == "limit" && endpoint == ApiJsonPath)
+        if (string.Equals(key, "limit", StringComparison.OrdinalIgnoreCase) && string.Equals(endpoint, ApiJsonPath, StringComparison.OrdinalIgnoreCase))
         {
             return "`limit` on AIModelInfo";
         }
 
-        if (key == "canonical_model_id")
+        if (string.Equals(key, "canonical_model_id", StringComparison.OrdinalIgnoreCase))
         {
             return "`canonical_model_id`";
         }
 
-        if (key == "type")
+        if (string.Equals(key, "type", StringComparison.OrdinalIgnoreCase))
         {
             bool modelShaped = endpoint switch
             {
@@ -1906,9 +1881,9 @@ public class LivePayloadTests
     private static async Task<(string Endpoint, JsonElement Root)[]> FetchByteLevelPayloadsAsync(
         ServiceProvider services) =>
     [
-        (ApiJsonPath, await RetryAsync(() => FetchRawJsonAsync(services, ApiJsonPath), ApiJsonPath)),
-        (ModelsJsonPath, await RetryAsync(() => FetchRawJsonAsync(services, ModelsJsonPath), ModelsJsonPath)),
-        (CatalogJsonPath, await RetryAsync(() => FetchRawJsonAsync(services, CatalogJsonPath), CatalogJsonPath)),
+        (ApiJsonPath, await RetryAsync(() => FetchRawJsonAsync(services, ApiJsonPath), ApiJsonPath).ConfigureAwait(true)),
+        (ModelsJsonPath, await RetryAsync(() => FetchRawJsonAsync(services, ModelsJsonPath), ModelsJsonPath).ConfigureAwait(true)),
+        (CatalogJsonPath, await RetryAsync(() => FetchRawJsonAsync(services, CatalogJsonPath), CatalogJsonPath).ConfigureAwait(true)),
     ];
 
     /// <summary>
@@ -2469,7 +2444,7 @@ public class LivePayloadTests
 
                 PropertyInfo? property = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                     .FirstOrDefault(candidate =>
-                        candidate.GetCustomAttribute<JsonPropertyNameAttribute>() is { Name: string name }
+                        candidate.GetCustomAttribute<JsonPropertyNameAttribute>() is { Name: { } name }
                         && string.Equals(name, member.Name, StringComparison.Ordinal));
                 if (property is not null)
                 {
