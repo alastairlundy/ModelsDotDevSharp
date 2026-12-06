@@ -234,7 +234,8 @@ public class PayloadContractTests
 
         foreach (AIModelInfo model in observed)
         {
-            await Assert.That(model.Cost.ContextOverridesRaw).IsNull();
+            await Assert.That(model.Cost).IsNotNull();
+            await Assert.That(model.Cost!.ContextOverridesRaw).IsNull();
             await Assert.That(model.Cost.ContextOverrides.Keys).Contains("200k");
             await Assert.That(model.Cost.ContextOverrides["200k"].InputCostPerMillionTokens).IsEqualTo(0.4m);
         }
