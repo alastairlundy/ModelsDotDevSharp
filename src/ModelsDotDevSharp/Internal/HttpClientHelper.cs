@@ -51,7 +51,8 @@ internal static class HttpClientHelper
         }
 
         if (!Uri.TryCreate(options.BaseAddress, UriKind.Absolute, out Uri? baseAddress)
-            || !string.Equals(baseAddress.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
+            || (!string.Equals(baseAddress.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(baseAddress.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
                 $"ModelsDevOptions.BaseAddress '{options.BaseAddress}' must be an absolute http or https URI.");

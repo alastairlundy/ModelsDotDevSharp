@@ -137,6 +137,19 @@ public class TransportPolicyTests
     }
 
     [Test]
+    public async Task CreateClient_AcceptsHttpAndHttpsBaseAddresses()
+    {
+        CannedHttpClientFactory factory = new(new CannedHttpMessageHandler("{}"));
+
+        using HttpClient httpsClient = HttpClientHelper.CreateClient(factory, new ModelsDevOptions());
+        await Assert.That(httpsClient.BaseAddress).IsEqualTo(new Uri("https://models.dev/"));
+
+        using HttpClient httpClient = HttpClientHelper.CreateClient(
+            factory, new ModelsDevOptions { BaseAddress = "http://localhost:8080" });
+        await Assert.That(httpClient.BaseAddress).IsEqualTo(new Uri("http://localhost:8080/"));
+    }
+
+    [Test]
     public async Task GetProviderInfoById_ReturnsMatchingProvider_WhenFound()
     {
         CannedTransport transport = new(PopulatedProvidersBody);

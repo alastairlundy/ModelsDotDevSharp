@@ -66,7 +66,7 @@ public class ModelInfoRepository : IModelInfoRepository
             }
         }
 
-        throw new ArgumentException($"Model with with Id of {modelId} not found.");
+        throw new ArgumentException($"Model with Id of {modelId} not found.", nameof(modelId));
     }
 
     /// <summary>
@@ -91,7 +91,7 @@ public class ModelInfoRepository : IModelInfoRepository
             }
         }
 
-        throw new ArgumentException($"Provider with with Id of {providerId} not found.");
+        throw new ArgumentException($"Provider with Id of {providerId} not found.", nameof(providerId));
     }
 
     /// <summary>

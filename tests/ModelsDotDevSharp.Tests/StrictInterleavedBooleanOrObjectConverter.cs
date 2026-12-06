@@ -26,54 +26,58 @@ internal sealed class StrictInterleavedBooleanOrObjectConverter : JsonConverter<
 
         if (reader.TokenType == JsonTokenType.StartObject)
         {
-            string? fieldName = null;
-            bool hasField = false;
-            while (reader.Read())
-            {
-                if (reader.TokenType == JsonTokenType.EndObject)
-                {
-                    break;
-                }
-
-                if (reader.TokenType == JsonTokenType.PropertyName)
-                {
-                    string propertyName = reader.GetString() ?? string.Empty;
-                    reader.Read();
-                    if (string.Equals(propertyName, "field", StringComparison.Ordinal))
-                    {
-                        hasField = true;
-                        if (reader.TokenType != JsonTokenType.String)
-                        {
-                            throw new JsonException(
-                                $"Unsupported interleaved field value of kind {reader.TokenType}; expected a string \"reasoning_content\" or \"reasoning_details\".");
-                        }
-
-                        fieldName = reader.GetString();
-                    }
-                    else
-                    {
-                        throw new JsonException(
-                            $"Unsupported interleaved member \"{propertyName}\"; expected only \"field\".");
-                    }
-                }
-            }
-
-            if (!hasField)
-            {
-                return new AIModelInterleaved { Field = null };
-            }
-
-            return fieldName switch
-            {
-                "reasoning_content" => new AIModelInterleaved { Field = AIModelInterleavedField.ReasoningContent },
-                "reasoning_details" => new AIModelInterleaved { Field = AIModelInterleavedField.ReasoningDetails },
-                _ => throw new JsonException(
-                    $"Unsupported interleaved field value \"{fieldName}\"; expected \"reasoning_content\" or \"reasoning_details\"."),
-            };
+            return ReadObject(ref reader);
         }
 
         throw new JsonException(
             $"Unexpected token type {reader.TokenType}. Expected boolean, null, or object for AIModelInterleaved?.");
+    }
+
+    private static AIModelInterleaved ReadObject(ref Utf8JsonReader reader)
+    {
+        string? fieldName = null;
+        bool hasField = false;
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndObject)
+            {
+                break;
+            }
+
+            if (reader.TokenType != JsonTokenType.PropertyName)
+            {
+                continue;
+            }
+
+            string propertyName = reader.GetString() ?? string.Empty;
+            reader.Read();
+            if (!string.Equals(propertyName, "field", StringComparison.Ordinal))
+            {
+                throw new JsonException($"Unsupported interleaved member \"{propertyName}\"; expected only \"field\".");
+            }
+
+            hasField = true;
+            if (reader.TokenType != JsonTokenType.String)
+            {
+                throw new JsonException(
+                    $"Unsupported interleaved field value of kind {reader.TokenType}; expected a string \"reasoning_content\" or \"reasoning_details\".");
+            }
+
+            fieldName = reader.GetString();
+        }
+
+        if (!hasField)
+        {
+            return new AIModelInterleaved { Field = null };
+        }
+
+        return fieldName switch
+        {
+            "reasoning_content" => new AIModelInterleaved { Field = AIModelInterleavedField.ReasoningContent },
+            "reasoning_details" => new AIModelInterleaved { Field = AIModelInterleavedField.ReasoningDetails },
+            _ => throw new JsonException(
+                $"Unsupported interleaved field value \"{fieldName}\"; expected \"reasoning_content\" or \"reasoning_details\"."),
+        };
     }
 
     public override void Write(Utf8JsonWriter writer, AIModelInterleaved? value, JsonSerializerOptions options)
