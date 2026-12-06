@@ -2398,9 +2398,9 @@ public class LivePayloadTests
     {
         Type type = Nullable.GetUnderlyingType(declaredType) ?? declaredType;
 
-        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>))
+        if (TryGetDictionaryValueType(type, out Type? dictionaryValueType))
         {
-            AccumulatePresentKeysFromDictionary(value, type, present);
+            AccumulatePresentKeysFromDictionary(value, dictionaryValueType, present);
             return;
         }
 
@@ -2422,9 +2422,27 @@ public class LivePayloadTests
         }
     }
 
+    private static bool TryGetDictionaryValueType(Type type, out Type valueType)
+    {
+        if (type.IsGenericType)
+        {
+            Type definition = type.GetGenericTypeDefinition();
+            if (definition == typeof(Dictionary<,>)
+                || definition == typeof(IDictionary<,>)
+                || definition == typeof(IReadOnlyDictionary<,>))
+            {
+                valueType = type.GetGenericArguments()[1];
+                return true;
+            }
+        }
+
+        valueType = typeof(object);
+        return false;
+    }
+
     private static void AccumulatePresentKeysFromDictionary(
         JsonElement value,
-        Type type,
+        Type valueType,
         Dictionary<Type, HashSet<string>> present)
     {
         if (value.ValueKind != JsonValueKind.Object)
@@ -2432,7 +2450,6 @@ public class LivePayloadTests
             return;
         }
 
-        Type valueType = type.GetGenericArguments()[1];
         if (!SchemaWalk.MappedTypes.Contains(valueType))
         {
             return;
