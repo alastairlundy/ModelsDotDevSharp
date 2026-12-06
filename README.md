@@ -30,7 +30,7 @@ var repository = provider.GetRequiredService<IModelInfoRepository>();
 AIProviderInfo[] providers = await repository.GetProviderInfosAsync();
 
 // A single model by provider and model id
-AIModelInfo model = await repository.GetModelInfoByIdAsync("anthropic", "claude-3-5-sonnet");
+AIModelInfo model = await repository.GetModelInfoByIdAsync("anthropic", "claude-opus-5.5");
 ```
 
 ### Model metadata
