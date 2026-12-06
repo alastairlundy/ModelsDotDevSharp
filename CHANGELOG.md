@@ -3,6 +3,32 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- Meziantou.Analyzer (3.0.344) in the library and test project to enforce analyzer rules during builds.
+- Live payload regression suite (`LivePayloadTests`) and schema-walk drift-detection infrastructure that exercise the real `models.dev` endpoints and report unmapped, stale, or invalid payload shapes.
+- Fixture freshness manifest (`tests/ModelsDotDevSharp.Tests/fixture-freshness-manifest.json`) and scheduled `fixture-freshness` workflow to enforce the 14-day curated-fixture re-mirror cadence, including release-recency and manifest-coverage checks.
+- Scheduled/manual live-test job in `test-build.yml` that runs explicit `[Category=Live]` tests against `models.dev`.
+
+### Changed
+
+- Cost override processing is stricter: `CostProcessing`/`CostContextOverridePostProcessor` now resolve nested context overrides via source-generated `JsonTypeInfo<AIModelCostInfo>`, validate inputs, and skip null nested override values.
+- Repository and transport HTTP calls now use `ConfigureAwait(false)`.
+- Model/provider metadata lookups now use ordinal case-insensitive ID matching and throw `ArgumentException` with the correct parameter name and message.
+- `AICatalog.Models`/`Providers`, `AIModelCostInfo.ContextOverrides`/`ContextOverridesRaw`, and model mode provider body/header maps now use `IDictionary<,>` (with case-insensitive key comparers for catalog/cost maps).
+- `AIModelCostTier.TierInfo` and `AIModelMetadata.Modalities`/`Limit` are now nullable to match payloads where those values may be absent.
+- Renamed `CONTEXT.md` to `GLOSSARY.md` and updated documentation/agent references.
+- Expanded README examples.
+- **Testing Dependencies:** bumped `TUnit` from 1.87.12 to 1.90.6.
+
+### Fixed
+
+- `HttpClientHelper` now validates configured base-address schemes case-insensitively, accepting `http` and `https` URIs regardless of casing.
+- Fixed the NuGet publish workflow to check out the repository, install .NET 10, build `src/ModelsDotDevSharp/ModelsDotDevSharp.csproj`, and push the produced `.nupkg`.
+- Removed duplicate `PackageReadmeFile` metadata and corrected changelog compare links.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
@@ -90,6 +116,6 @@ Supporting features:
 - HTTP access via `IHttpClientFactory` constructor injection.
 - Trimming- and Native AOT-compatible packaging.
 
+[0.4.0]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.3.0...HEAD
 [0.3.0]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.2.0...0.3.0
-[Unreleased]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.3.0...HEAD
 [0.2.0]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.1.0...0.2.0
