@@ -3,7 +3,7 @@
 ## Project
 - C# library that wraps the public models.dev API (`https://models.dev/api.json`, `/models.json`, `/catalog.json`) for .NET consumers.
 - Single project: `src/ModelsDotDevSharp/ModelsDotDevSharp.csproj`; solution is `src/ModelsDotDevSharp.slnx` (XML solution format).
-- `TargetFramework=net10.0`, `LangVersion=14`, `ImplicitUsings=enable`, `Nullable=enable`. No multi-targeting. No `global.json` — SDK version is whatever is installed locally.
+- Library `TargetFrameworks=net10.0;net11.0` (tests also multi-target), `LangVersion=14`, `ImplicitUsings=enable`, `Nullable=enable`. `global.json` is present (rollForward latestMajor).
 
 ## Build, package, restore
 - Build: `dotnet build src/ModelsDotDevSharp.slnx` (or `dotnet build src/ModelsDotDevSharp/ModelsDotDevSharp.csproj`).

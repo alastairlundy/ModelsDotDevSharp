@@ -28,6 +28,12 @@ namespace ModelsDotDevSharp.Internal;
 /// Builds an <see cref="HttpClient"/> from the configured <see cref="ModelsDevOptions"/>, validating the
 /// base address so it can only target absolute <c>http</c>/<c>https</c> endpoints.
 /// </summary>
+/// <remarks>
+/// <see cref="ModelsDevOptions.BaseAddress"/> is treated as trusted application configuration (set via
+/// <c>AddModelsDotDevSharp</c>), not untrusted input. This validation only rejects non-network schemes
+/// (for example <c>file://</c>) by requiring an absolute <c>http</c>/<c>https</c> URI; it does not block
+/// internal or loopback hosts.
+/// </remarks>
 internal static class HttpClientHelper
 {
     /// <summary>
@@ -36,8 +42,7 @@ internal static class HttpClientHelper
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// Thrown when <paramref name="options"/> has no <see cref="ModelsDevOptions.BaseAddress"/>, or when it is
-    /// not an absolute <c>http</c>/<c>https</c> URI. This guards against SSRF via non-network schemes such as
-    /// <c>file://</c> or UNC paths, and against internal/cloud-metadata endpoints.
+    /// not an absolute <c>http</c>/<c>https</c> URI. This rejects non-network schemes such as <c>file://</c>.
     /// </exception>
     internal static HttpClient CreateClient(IHttpClientFactory httpClientFactory, ModelsDevOptions options)
     {
