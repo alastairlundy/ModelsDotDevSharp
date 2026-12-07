@@ -19,47 +19,39 @@
         <RepositoryType>git</RepositoryType>
         <RepositoryUrl>https://github.com/alastairlundy/ModelsDotDevSharp</RepositoryUrl>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageVersion>0.3.0</PackageVersion>
+        <PackageVersion>0.4.0</PackageVersion>
         <Description>A .NET client wrapper for the models.dev API.</Description>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
         <Product>ModelsDotDevSharp</Product>
         <PackageTags>models.dev, LLMs, AI, models-dot-dev, models</PackageTags>
         <PackageReleaseNotes>
-        # Changes since 0.2.0
-This release fixes deserialization failures against the current models.dev payloads and maps fields that were previously missing. It also adds contract tests for `/api.json`, `/models.json`, and `/catalog.json`.
+        ## Changes since 0.3.0
 
-## Breaking changes
-- `ModelInfoRepository` and `ModelMetadataRepository` now take `IModelsDevTransport`. Their constructors are `internal`. Resolve these repositories through dependency injection.
-- `AIModelExperimental.Modes` now uses `Dictionary{string, AIModelExperimentalMode}` instead of `Dictionary{string, AIModelCostInfo}`. The old type interpreted each mode's nested `{cost, provider}` object as a cost and returned zero prices.
-- This release removes `AIModelInfo.Modes`, `AIModelInfo.Headers`, `AIModelInfo.Body`, `AIProviderInfo.Description`, `AIModelMetadata.StructuredOutput`, `AIModelProviderOverride.Body`, and `AIModelProviderOverride.Headers`. These fields do not appear in the live payload.
+### Added
 
-## Added
-- AOT-safe `JsonStringEnumConverter{TEnum}` registrations for `AIModelStatus`, `AIModelReasoningOptionType`, `AIModelProviderShape`, and `AIModelInterleavedField`.
-- Mappings for `AIModelInfo.Limit`, `AIModelInfo.CanonicalModelId`, and `AIModelInfo.Type`.
-- Mappings for `AIModelMetadata.Description`, `AIModelMetadata.License`, `AIModelMetadata.Links`, and `AIModelMetadata.Type`.
-- `AIModelLinkInfo` for `/models.json` link entries (`label`, `url`, and `type`).
-- `AIModelCostInfo.ReasoningCostPerMillionTokens`.
-- `CacheReadPerMillionTokens`, `CacheWritePerMillionTokens`, and `ReasoningCostPerMillionTokens` on `AIModelCostTier`.
-- `AIModelWeightInfo.Format` and `AIModelWeightInfo.Quantization`.
-- `AIModelExperimentalMode` and `AIModelModeProvider` for the nested `{cost, provider}` shape.
-- The internal `IModelsDevTransport` abstraction and `ModelsDevTransport` implementation. They handle HTTP client creation, GET requests, HTTP status validation, source-generated JSON decoding, and mapping null results to empty collections for `/api.json` and `/models.json`.
-- `PayloadContractTests` for the JSON payload shapes of all three endpoints. `InternalsVisibleTo("ModelsDotDevSharp.Tests")` lets tests substitute the internal transport.
+- Meziantou.Analyzer 3.0.344 in the library and test projects, enforcing analyzer rules during builds.
+- Live payload regression suite (`LivePayloadTests`) plus schema-walk drift detection that runs against the real models.dev endpoints and reports unmapped, stale, or invalid payload shapes.
+- Fixture freshness manifest and a scheduled `fixture-freshness` workflow enforcing the 14-day curated-fixture re-mirror cadence, with release-recency and manifest-coverage checks.
+- A scheduled and manual live-test job in `test-build.yml` that runs tests marked `[Category=Live]` against models.dev.
 
-## Changed
-- Model and provider lookups scan fetched arrays directly instead of using LINQ `First` or `FirstAsync`.
-- `GetCatalogAsync` now throws `InvalidDataException` with the message "The models.dev API response body was empty or deserialized to null." when the response body is empty or deserializes to null.
-- `CostContextOverridePostProcessor` now uses ordinal string comparison.
-- Repository documentation now describes when endpoints return empty results and when they throw.
-- Updated `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Http`, and `Microsoft.Extensions.Options` from 10.0.12 to 11.0.0.
-- Updated `TUnit` from 1.67.0 to 1.83.0.
+### Changed
 
-## Fixed
-- The `/api.json` and `/catalog.json` JSON contexts now handle string values for `status`, `reasoning_options`, `interleaved`, and `provider.shape`. Missing enum converters previously caused `JsonException` failures for the entire response.
-- The `/api.json` path now resolves `context_over_*` extension data into typed `ContextOverrides`, matching `/catalog.json`. `GetProviderInfosAsync`, `GetProviderInfoByIdAsync`, and `EnumerateProviderInfosAsync` all use this processing.
-- Collection endpoints return empty results when the response body is absent, null, or deserializes to null.
+- The library now multi-targets `net10.0` and `net11.0`.
+- Cost override processing is stricter. `CostProcessing` and `CostContextOverridePostProcessor` resolve nested context overrides through source-generated `JsonTypeInfo{AIModelCostInfo}`, validate inputs, and skip null nested override values.
+- Repository and transport HTTP calls use `ConfigureAwait(false)`.
+- Model and provider metadata lookups use ordinal case-insensitive ID matching and throw `ArgumentException` with the correct parameter name and message.
+- `AICatalog.Models` and `Providers`, `AIModelCostInfo.ContextOverrides` and `ContextOverridesRaw`, and model mode provider body and header maps now use `IDictionary{,}`. Catalog and cost maps use case-insensitive key comparers.
+- `AIModelCostTier.TierInfo`, `AIModelMetadata.Modalities`, and `AIModelMetadata.Limit` are now nullable to match payloads where those values are absent.
+- Renamed `CONTEXT.md` to `GLOSSARY.md` and updated documentation and agent references.
+- Expanded the README examples.
+- TUnit moved from 1.87.12 to 1.90.6 in the test project.
 
-[Full changelog](https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.2.0...0.3.0)
+### Fixed
+
+- `HttpClientHelper` validates configured base-address schemes case-insensitively and accepts `http` and `https` URIs regardless of casing.
+- The NuGet publish workflow now checks out the repository, installs .NET 10, builds `src/ModelsDotDevSharp/ModelsDotDevSharp.csproj`, and pushes the produced `.nupkg`.
+- Removed duplicate `PackageReadmeFile` metadata and corrected changelog compare links.
 </PackageReleaseNotes>
     </PropertyGroup>
 
