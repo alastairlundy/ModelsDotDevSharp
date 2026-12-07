@@ -15,7 +15,7 @@
         <PackageId>ModelsDotDevSharp</PackageId>
         <Title>ModelsDotDevSharp</Title>
         <Authors>Alastair Lundy</Authors>
-        <Copyright>Copyright (c) Alastair Lundy 2026</Copyright>
+        <Copyright>Copyright (c) 2026 Alastair Lundy</Copyright>
         <RepositoryType>git</RepositoryType>
         <RepositoryUrl>https://github.com/alastairlundy/ModelsDotDevSharp</RepositoryUrl>
         <PackageReadmeFile>README.md</PackageReadmeFile>
