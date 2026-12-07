@@ -21,6 +21,10 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Build
         run: dotnet build src/ModelsDotDevSharp.slnx
@@ -40,6 +44,10 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Build
         run: dotnet build src/ModelsDotDevSharp.slnx
