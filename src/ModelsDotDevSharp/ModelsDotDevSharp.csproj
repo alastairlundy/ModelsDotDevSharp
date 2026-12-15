@@ -19,39 +19,22 @@
         <RepositoryType>git</RepositoryType>
         <RepositoryUrl>https://github.com/alastairlundy/ModelsDotDevSharp</RepositoryUrl>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageVersion>0.4.0</PackageVersion>
+        <PackageVersion>0.4.1</PackageVersion>
         <Description>A .NET client wrapper for the models.dev API.</Description>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
         <Product>ModelsDotDevSharp</Product>
         <PackageTags>models.dev, LLMs, AI, models-dot-dev, models</PackageTags>
         <PackageReleaseNotes>
-        ## Changes since 0.3.0
-
-### Added
-
-- Meziantou.Analyzer 3.0.344 in the library and test projects, enforcing analyzer rules during builds.
-- Live payload regression suite (`LivePayloadTests`) plus schema-walk drift detection that runs against the real models.dev endpoints and reports unmapped, stale, or invalid payload shapes.
-- Fixture freshness manifest and a scheduled `fixture-freshness` workflow enforcing the 14-day curated-fixture re-mirror cadence, with release-recency and manifest-coverage checks.
-- A scheduled and manual live-test job in `test-build.yml` that runs tests marked `[Category=Live]` against models.dev.
+        ## Changes since 0.4.0
 
 ### Changed
 
-- The library now multi-targets `net10.0` and `net11.0`.
-- Cost override processing is stricter. `CostProcessing` and `CostContextOverridePostProcessor` resolve nested context overrides through source-generated `JsonTypeInfo{AIModelCostInfo}`, validate inputs, and skip null nested override values.
-- Repository and transport HTTP calls use `ConfigureAwait(false)`.
-- Model and provider metadata lookups use ordinal case-insensitive ID matching and throw `ArgumentException` with the correct parameter name and message.
-- `AICatalog.Models` and `Providers`, `AIModelCostInfo.ContextOverrides` and `ContextOverridesRaw`, and model mode provider body and header maps now use `IDictionary{,}`. Catalog and cost maps use case-insensitive key comparers.
-- `AIModelCostTier.TierInfo`, `AIModelMetadata.Modalities`, and `AIModelMetadata.Limit` are now nullable to match payloads where those values are absent.
-- Renamed `CONTEXT.md` to `GLOSSARY.md` and updated documentation and agent references.
-- Expanded the README examples.
-- TUnit moved from 1.87.12 to 1.90.6 in the test project.
+- Bumped `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Http`, and `Microsoft.Extensions.Options` from 11.0.0 to 11.0.1, `Meziantou.Analyzer` from 3.0.344 to 3.0.350, and `TUnit` from 1.90.6 to 1.91.0.
 
 ### Fixed
 
-- `HttpClientHelper` validates configured base-address schemes case-insensitively and accepts `http` and `https` URIs regardless of casing.
-- The NuGet publish workflow now checks out the repository, installs .NET 10, builds `src/ModelsDotDevSharp/ModelsDotDevSharp.csproj`, and pushes the produced `.nupkg`.
-- Removed duplicate `PackageReadmeFile` metadata and corrected changelog compare links.
+- `LivePayloadTests` now checks mapped `modalities`, `limit`, and cost tier `tier` values against the wire payload instead of failing unconditionally when those fields are present.
 </PackageReleaseNotes>
     </PropertyGroup>
 

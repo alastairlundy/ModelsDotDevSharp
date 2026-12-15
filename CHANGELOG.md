@@ -3,6 +3,16 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.1] - 2026-12-15
+
+### Changed
+
+- Bumped `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Http`, and `Microsoft.Extensions.Options` from 11.0.0 to 11.0.1, `Meziantou.Analyzer` from 3.0.344 to 3.0.350, and `TUnit` from 1.90.6 to 1.91.0.
+
+### Fixed
+
+- `LivePayloadTests` now checks mapped `modalities`, `limit`, and cost tier `tier` values against the wire payload instead of failing unconditionally when those fields are present.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
@@ -116,6 +126,7 @@ Supporting features:
 - HTTP access via `IHttpClientFactory` constructor injection.
 - Trimming- and Native AOT-compatible packaging.
 
-[0.4.0]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.3.0...HEAD
+[0.4.1]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.4.0...HEAD
+[0.4.0]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/alastairlundy/ModelsDotDevSharp/compare/0.1.0...0.2.0
