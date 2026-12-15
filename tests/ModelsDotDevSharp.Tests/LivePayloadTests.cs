@@ -1021,7 +1021,7 @@ public class LivePayloadTests
 
         CheckMetadataLinks(failures, rawMetadata, metadata, path);
         CheckMetadataWeights(failures, rawMetadata, metadata, path);
-        CheckMetadataBlocks(failures, rawMetadata, path);
+        CheckMetadataBlocks(failures, rawMetadata, metadata, path);
 
         return failures;
     }
@@ -1089,19 +1089,90 @@ public class LivePayloadTests
         }
     }
 
-    private static void CheckMetadataBlocks(List<InvariantFailure> failures, JsonElement rawMetadata, string path)
+    private static void CheckMetadataBlocks(List<InvariantFailure> failures, JsonElement rawMetadata, AIModelMetadata metadata, string path)
     {
-        // Blocks the canonical view needs must not silently deserialise to null when the wire carries them.
         if (rawMetadata.TryGetProperty("modalities", out JsonElement rawModalities)
-            && rawModalities.ValueKind == JsonValueKind.Object)
+            && rawModalities.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
         {
-            Fail(failures, $"{path}.modalities", "wire `modalities` did not map to AIModelModalities", rawMetadata);
+            string modalitiesPath = $"{path}.modalities";
+            if (rawModalities.ValueKind != JsonValueKind.Object)
+            {
+                Fail(failures, modalitiesPath, $"`modalities` arrived as {rawModalities.ValueKind}; an object was expected", rawMetadata);
+            }
+            else if (metadata.Modalities is null)
+            {
+                Fail(failures, modalitiesPath, "wire `modalities` did not map to AIModelModalities", rawMetadata);
+            }
+            else
+            {
+                CheckModalities(failures, rawModalities, metadata.Modalities, modalitiesPath, rawMetadata);
+            }
         }
 
         if (rawMetadata.TryGetProperty("limit", out JsonElement rawLimit)
-            && rawLimit.ValueKind == JsonValueKind.Object)
+            && rawLimit.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
         {
-            Fail(failures, $"{path}.limit", "wire `limit` did not map to AIModelLimit", rawMetadata);
+            string limitPath = $"{path}.limit";
+            if (rawLimit.ValueKind != JsonValueKind.Object)
+            {
+                Fail(failures, limitPath, $"`limit` arrived as {rawLimit.ValueKind}; an object was expected", rawMetadata);
+            }
+            else if (metadata.Limit is null)
+            {
+                Fail(failures, limitPath, "wire `limit` did not map to AIModelLimit", rawMetadata);
+            }
+            else
+            {
+                CheckInt32(failures, rawLimit, "context", metadata.Limit.ContextTokens, limitPath, rawMetadata);
+                CheckInt32(failures, rawLimit, "input", metadata.Limit.InputTokens, limitPath, rawMetadata);
+                CheckInt32(failures, rawLimit, "output", metadata.Limit.OutputTokens, limitPath, rawMetadata);
+            }
+        }
+    }
+
+    private static void CheckModalities(List<InvariantFailure> failures, JsonElement rawModalities, AIModelModalities mapped, string path, JsonElement dump)
+    {
+        CheckStringArray(failures, rawModalities, "input", mapped.Inputs, path, dump);
+        CheckStringArray(failures, rawModalities, "output", mapped.Outputs, path, dump);
+    }
+
+    private static void CheckStringArray(List<InvariantFailure> failures, JsonElement rawOwner, string field, string[] mapped, string path, JsonElement dump)
+    {
+        if (!rawOwner.TryGetProperty(field, out JsonElement raw)
+            || raw.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return;
+        }
+
+        if (raw.ValueKind != JsonValueKind.Array)
+        {
+            Fail(failures, path, $"`{field}` arrived as {raw.ValueKind}; an array was expected", dump);
+            return;
+        }
+
+        int wireCount = raw.GetArrayLength();
+        if (mapped.Length != wireCount)
+        {
+            Fail(failures, path,
+                $"wire `{field}` carries {wireCount} entries but the mapped view holds {CountText(mapped.Length)}", dump);
+            return;
+        }
+
+        int index = 0;
+        foreach (JsonElement item in raw.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                Fail(failures, path, $"`{field}[{index}]` arrived as {item.ValueKind}; a string was expected", dump);
+            }
+            else if (!string.Equals(item.GetString(), mapped[index], StringComparison.Ordinal))
+            {
+                Fail(failures, path,
+                    $"mapped `{field}[{index}]` = \"{Trim(mapped[index] ?? string.Empty)}\" disagrees with the wire value \"{Trim(item.GetString() ?? string.Empty)}\"",
+                    dump);
+            }
+
+            index++;
         }
     }
 
@@ -1236,9 +1307,23 @@ public class LivePayloadTests
                     CheckCostField(failures, rawTier, key, TierValue(tier, key), $"{tierPath}.{key}", dump);
                 }
 
-                if (rawTier.TryGetProperty("tier", out JsonElement rawTierInfo) && rawTierInfo.ValueKind == JsonValueKind.Object)
+                if (rawTier.TryGetProperty("tier", out JsonElement rawTierInfo)
+                    && rawTierInfo.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
                 {
-                    Fail(failures, $"{tierPath}.tier", "wire tier info did not map to AIModelTierInfo", dump);
+                    string tierInfoPath = $"{tierPath}.tier";
+                    if (rawTierInfo.ValueKind != JsonValueKind.Object)
+                    {
+                        Fail(failures, tierInfoPath, $"`tier` arrived as {rawTierInfo.ValueKind}; an object was expected", dump);
+                    }
+                    else if (tier.TierInfo is null)
+                    {
+                        Fail(failures, tierInfoPath, "wire tier info did not map to AIModelTierInfo", dump);
+                    }
+                    else
+                    {
+                        CheckWireString(failures, rawTierInfo, "type", tier.TierInfo.TierType, tierInfoPath, dump);
+                        CheckInt32(failures, rawTierInfo, "size", tier.TierInfo.ContextTokens, tierInfoPath, dump);
+                    }
                 }
             }
 
