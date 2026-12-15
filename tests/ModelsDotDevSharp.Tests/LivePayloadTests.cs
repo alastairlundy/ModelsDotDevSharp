@@ -54,8 +54,7 @@ namespace ModelsDotDevSharp.Tests;
 /// a small fixed retry loop in test code absorbs transient failures, so a red run separates a network
 /// flake from a mapping error without any product change. The byte-level layer reuses that same
 /// timeout and retry policy. Every failure reports the JSON path plus a
-/// trimmed dump of the offending model or provider object, and each check that is expected red until
-/// the concurrent mapping-fix session lands names the drift-comparison gap it guards.
+/// trimmed dump of the offending model or provider object, and names the drift-comparison gap it guards.
 /// </remarks>
 [Explicit]
 [Category("Live")]
@@ -82,8 +81,7 @@ public class LivePayloadTests
     private static readonly string[] TierWireKeys = ["input", "output", "cache_read", "cache_write", "reasoning"];
 
     /// <summary>
-    /// The drift-comparison gap list. A test expected red until the mapping-fix session lands quotes
-    /// the subset it guards from this list inside its failure message.
+    /// The drift-comparison gap list. A failure quotes the subset it guards from this list inside its message.
     /// </summary>
     private const string DriftComparisonGapList =
         "`limit` on AIModelInfo, `canonical_model_id`, model `type`, the experimental mode `{cost, provider}` shape, "
@@ -794,7 +792,7 @@ public class LivePayloadTests
                 "Live payload invariant failed: no throw during deserialization - the repository pipeline "
                 + $"rejected {relativePath}.\n"
                 + $"JSON path: {exception.Path ?? "(the serializer reported no path)"}\n"
-                + $"Gap (expected-red until the mapping-fix session lands): {gap}\n"
+                + $"Gap: {gap}\n"
                 + $"Offending object (trimmed): "
                 + $"{DumpAt(dumpRoot, exception.Path) ?? "(the path could not be resolved in the fetched payload)"}\n"
                 + $"Failure: {exception.Message}",
@@ -1909,7 +1907,7 @@ public class LivePayloadTests
             .Append(" real object(s) fetched from ")
             .Append(endpoint)
             .AppendLine(".");
-        message.Append("Gap (expected-red until the mapping-fix session lands): ")
+        message.Append("Gap: ")
             .AppendLine(gap)
             .AppendLine();
 
@@ -1949,7 +1947,7 @@ public class LivePayloadTests
         }
 
         failures.Add($"{unmapped.Count} payload key(s) on {endpoint} map to no mapped property. "
-            + $"Gap list (expected-red until the mapping-fix session lands): {DriftComparisonGapList}.");
+            + $"Gap list: {DriftComparisonGapList}.");
 
         foreach (SchemaDriftFinding finding in unmapped.Take(MaxReportedFailures))
         {
@@ -2405,8 +2403,8 @@ public class LivePayloadTests
             string dump = DumpAt(root, first.Path)
                 ?? "(the offending object could not be resolved in the fetched payload)";
             failures.Add($"{group.Count()} object(s) on {endpoint} carry no `{group.Key.Key}` member, and no fetched "
-                + $"object mapped to {(group.Key.DeclaringType?.Name ?? "an unknown type")} carries it either. Gap list (expected-red until the mapping-fix "
-                + $"session lands): {RetiredStalePropertiesGap}. JSON path: {first.Path} "
+                + $"object mapped to {(group.Key.DeclaringType?.Name ?? "an unknown type")} carries it either. "
+                + $"Gap list: {RetiredStalePropertiesGap}. JSON path: {first.Path} "
                 + $"| gap: {RetiredStalePropertiesGap} | object (trimmed): {Trim(dump)}");
         }
     }
