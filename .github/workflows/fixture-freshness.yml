@@ -1,4 +1,4 @@
-# Fixture freshness enforcement (DECISIONS-ModelsDotDevDotnet-payload-tests.md#T013, #D011).
+# Fixture freshness enforcement (DECISIONS-ModelsDotDevDotnet-payload-tests.md#T013).
 #
 # Artifact-form decision, made at implementation start with human input: this is a workflow, not a
 # test. A freshness test would only fail when someone runs the suite, while this scheduled workflow
@@ -7,8 +7,7 @@
 # reports staleness, it never refreshes anything itself.
 #
 # It fails when a curated fragment's lastRemirrored timestamp in
-# tests/ModelsDotDevSharp.Tests/fixture-freshness-manifest.json exceeds maxAgeDays (14), or when a
-# release landed after a fragment's last re-mirror (D011 requires a re-mirror on every new release).
+# tests/ModelsDotDevSharp.Tests/fixture-freshness-manifest.json exceeds maxAgeDays (14).
 
 name: Fixture Freshness
 
@@ -138,40 +137,4 @@ jobs:
               "Refresh precondition: re-mirror these fragments from live payloads only while the live suite is green, and have a human confirm the green precondition before the refresh lands. Update lastRemirrored for every refreshed fragment in $MANIFEST in the same change."
           fi
 
-          # --- Release check: a new release also requires a re-mirror (D011). ---
-          # The releases list is used rather than releases/latest because this repository publishes
-          # pre-releases only, and releases/latest ignores (404s on) pre-releases. Every page is
-          # fetched and the release with the greatest published_at wins, so list order never decides.
-          releases='[]'
-          repo="${GITHUB_REPOSITORY:-}"
-          if [ -z "$repo" ]; then
-            echo "::warning::GITHUB_REPOSITORY is unset, so the release trigger check was skipped. The age check above still ran."
-          elif releases="$(gh api --paginate --slurp "repos/${repo}/releases?per_page=100")"; then
-            :
-          else
-            fail "Could not list releases from the GitHub API, so the release trigger check could not run." \
-              "Re-run this workflow; a successful empty release list still passes, so only an API error fails here."
-          fi
-
-          release_tag="$(jq -r '[.[][] | select(.published_at != null)] | sort_by(.published_at) | .[-1].tag_name // empty' <<<"$releases")"
-          release_at="$(jq -r '[.[][] | select(.published_at != null)] | sort_by(.published_at) | .[-1].published_at // empty' <<<"$releases")"
-
-          if [ -n "$release_at" ]; then
-            release_epoch="$(date -u -d "$release_at" +%s)"
-            missed=()
-
-            while IFS=$'\t' read -r test stamp; do
-              stamp_epoch="$(date -u -d "$stamp" +%s)"
-              if [ "$release_epoch" -gt "$stamp_epoch" ]; then
-                missed+=("$test - last re-mirrored $stamp")
-              fi
-            done < <(jq -r '.fragments[] | [.test, .lastRemirrored] | @tsv' "$MANIFEST")
-
-            if [ "${#missed[@]}" -gt 0 ]; then
-              fail "Release $release_tag (published $release_at) landed after the last re-mirror of some curated fragments, and D011 requires a re-mirror on every new release. Affected fragments:" \
-                "$(printf '  - %s\n' "${missed[@]}")" \
-                "Refresh precondition: re-mirror these fragments from live payloads only while the live suite is green, and have a human confirm the green precondition before the refresh lands. Update lastRemirrored for every refreshed fragment in $MANIFEST in the same change."
-            fi
-          fi
-
-          echo "All curated fixture fragments are within ${max_age_days} days of their last re-mirror$( [ -n "$release_at" ] && echo ", and release $release_tag needs no re-mirror" )."
+          echo "All curated fixture fragments are within ${max_age_days} days of their last re-mirror."

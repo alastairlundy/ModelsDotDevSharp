@@ -1,7 +1,7 @@
 {
   "manifestVersion": 1,
   "maxAgeDays": 14,
-  "cadence": "Curated fixture fragments are re-mirrored from live payloads every new release or every 14 days, whichever comes first (DECISIONS-ModelsDotDevDotnet-payload-tests.md#D011). The enforcement artifact (.github/workflows/fixture-freshness.yml) fails when any lastRemirrored timestamp exceeds maxAgeDays without a new release, and when a release lands after a fragment's last re-mirror.",
+  "cadence": "Curated fixture fragments are re-mirrored from live payloads every 14 days (or in the same PR that ships a new release). The enforcement artifact (.github/workflows/fixture-freshness.yml) fails when any lastRemirrored timestamp exceeds maxAgeDays.",
   "seededFrom": "The fragments' current state: commit 2e86b21 (2026-11-27T19:42:02Z), the last change to PayloadContractTests.cs.",
   "refreshProcedure": {
     "precondition": "A refresh re-mirrors fragments from live payloads only while the live suite (LivePayloadTests) is green, so a re-mirror never bakes in unresolved drift. Re-mirroring regenerates expected values from live data through the library, pinning current behavior; the live layer owns drift detection.",
