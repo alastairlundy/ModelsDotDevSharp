@@ -22,12 +22,13 @@
     SOFTWARE.
  */
 
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using ModelsDotDevSharp.Abstractions;
 using ModelsDotDevSharp.Contexts;
 using ModelsDotDevSharp.Extensions;
-using ModelsDotDevSharp.Internal;
 
 namespace ModelsDotDevSharp.Tests;
 
@@ -201,7 +202,7 @@ public class PayloadContractTests
     /// Pins the past bug where <c>context_over_*</c> keys stayed raw extension data on the
     /// <c>/api.json</c> path instead of becoming typed
     /// <see cref="AIModelCostInfo.ContextOverrides"/>; only <c>/catalog.json</c> post-processed
-    /// them. This is the offline pipeline pin: a canned transport drives <c>GetProviderInfosAsync</c>,
+    /// them. This is the offline pipeline pin: canned HTTP drives <c>GetProviderInfosAsync</c>,
     /// <c>GetModelInfoByIdAsync</c> and <c>EnumerateProviderInfosAsync</c> end to end. Past-bug
     /// coverage only: it detects no new drift - the live suite owns drift detection.
     /// </summary>
@@ -214,9 +215,8 @@ public class PayloadContractTests
                                                 "context_over_200k":{"input":0.4,"output":1.8}}}}}}
             """;
 
-        CannedTransport transport = new(body);
-        using ServiceProvider provider = BuildProvider(
-            services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(body);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
@@ -285,23 +285,36 @@ public class PayloadContractTests
         return $"{payload[..maxLength]}... (trimmed, {payload.Length} chars total)";
     }
 
-    private static ServiceProvider BuildProvider(Action<IServiceCollection> substitute)
+    private static ServiceProvider BuildProvider(CannedHttpMessageHandler handler)
     {
         ServiceCollection services = new();
         services.AddModelsDotDevSharp();
-        substitute(services);
+        services.AddSingleton<IHttpClientFactory>(new CannedHttpClientFactory(handler));
         return services.BuildServiceProvider();
     }
 
-    private sealed class CannedTransport(string body) : IModelsDevTransport
+    /// <summary>
+    /// Creates HTTP clients that send requests through a canned message handler.
+    /// </summary>
+    private sealed class CannedHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
-        public Task<TElement[]> GetCollectionAsync<TElement>(
-            string relativePath,
-            System.Text.Json.Serialization.Metadata.JsonTypeInfo<TElement[]> typeInfo,
-            CancellationToken cancellationToken = default)
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    /// <summary>
+    /// Returns a canned JSON response for every request.
+    /// </summary>
+    private sealed class CannedHttpMessageHandler(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
-            TElement[]? decoded = JsonSerializer.Deserialize(body, typeInfo);
-            return Task.FromResult(decoded ?? []);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                RequestMessage = request,
+            });
         }
     }
 }

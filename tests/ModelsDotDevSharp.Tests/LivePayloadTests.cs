@@ -651,7 +651,7 @@ public class LivePayloadTests
         services.AddModelsDotDevSharp();
 
         // The timeout lives in the test's own service collection: the factory applies these options
-        // to every default-named client, which is the client HttpClientHelper hands to the transport.
+        // to every default-named client created by ModelsDevTransport.
         services.AddHttpClient(Options.DefaultName, client => client.Timeout = RequestTimeout);
 
         return services.BuildServiceProvider();

@@ -22,13 +22,15 @@
     SOFTWARE.
  */
 
-using System.Net.Http.Json;
-
 namespace ModelsDotDevSharp;
 
 /// <summary>
 /// HTTP-backed implementation of <see cref="ICatalogRepository"/>.
 /// </summary>
+/// <remarks>
+/// Fetches <c>/catalog.json</c> through <see cref="ModelsDevTransport"/> and applies cost context
+/// overrides after decoding.
+/// </remarks>
 public class CatalogRepository : ICatalogRepository
 {
     private readonly IHttpClientFactory _httpClientFactory;
@@ -53,13 +55,12 @@ public class CatalogRepository : ICatalogRepository
     /// <exception cref="InvalidDataException">The catalog response body was empty or deserialized to <see langword="null"/>.</exception>
     public async Task<AICatalog> GetCatalogAsync(CancellationToken cancellationToken = default)
     {
-        HttpClient client = HttpClientHelper.CreateClient(_httpClientFactory, _options.Value);
-
-        using HttpResponseMessage response = await client.GetAsync("/catalog.json", cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        AICatalog? catalog = await response.Content.ReadFromJsonAsync(
-            CatalogJsonContext.Default.AICatalog, cancellationToken).ConfigureAwait(false);
+        AICatalog? catalog = await ModelsDevTransport.GetDocumentAsync(
+            _httpClientFactory,
+            _options,
+            "/catalog.json",
+            CatalogJsonContext.Default.AICatalog,
+            cancellationToken).ConfigureAwait(false);
 
         if (catalog is null)
             throw new InvalidDataException("The models.dev API response body was empty or deserialized to null.");

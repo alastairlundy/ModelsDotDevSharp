@@ -28,40 +28,40 @@ using System.Text.Json.Serialization.Metadata;
 namespace ModelsDotDevSharp.Internal;
 
 /// <summary>
-/// Stateless HTTP implementation of <see cref="IModelsDevTransport"/> that creates an
-/// <see cref="HttpClient"/> per call through <see cref="HttpClientHelper"/> and decodes collection
-/// endpoints with source-generated type information.
+/// Sends models.dev HTTP requests and decodes their responses with source-generated JSON metadata.
 /// </summary>
 /// <remarks>
-/// The type holds no per-call state — only the injected factory and options — so Singleton
-/// registration stays safe and option reads stay fresh behind the seam.
+/// Each call creates its own <see cref="HttpClient"/> from the supplied factory and validates
+/// <see cref="ModelsDevOptions.BaseAddress"/> before sending the request.
 /// </remarks>
-internal sealed class ModelsDevTransport : IModelsDevTransport
+internal static class ModelsDevTransport
 {
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly IOptions<ModelsDevOptions> _options;
-
     /// <summary>
-    /// Creates a new <see cref="ModelsDevTransport"/>.
+    /// Fetches a collection endpoint and decodes its JSON array.
     /// </summary>
-    /// <param name="httpClientFactory">The factory used to create HTTP clients.</param>
+    /// <typeparam name="TElement">The element type of the collection to decode.</typeparam>
+    /// <param name="httpClientFactory">The factory used to create the HTTP client.</param>
     /// <param name="options">The configured <see cref="ModelsDevOptions"/>.</param>
-    public ModelsDevTransport(IHttpClientFactory httpClientFactory, IOptions<ModelsDevOptions> options)
-    {
-        _httpClientFactory = httpClientFactory;
-        _options = options;
-    }
-
-    /// <inheritdoc />
-    public async Task<TElement[]> GetCollectionAsync<TElement>(
+    /// <param name="relativePath">The endpoint path relative to the configured base address.</param>
+    /// <param name="typeInfo">Source-generated type information for the array to decode.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>
+    /// The decoded array, or an empty array when the response body is empty or decodes to
+    /// <see langword="null"/>.
+    /// </returns>
+    internal static async Task<TElement[]> GetCollectionAsync<TElement>(
+        IHttpClientFactory httpClientFactory,
+        IOptions<ModelsDevOptions> options,
         string relativePath,
         JsonTypeInfo<TElement[]> typeInfo,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(httpClientFactory);
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(relativePath);
         ArgumentNullException.ThrowIfNull(typeInfo);
 
-        HttpClient client = HttpClientHelper.CreateClient(_httpClientFactory, _options.Value);
+        HttpClient client = CreateClient(httpClientFactory, options.Value);
 
         using HttpResponseMessage response = await client.GetAsync(relativePath, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -69,5 +69,72 @@ internal sealed class ModelsDevTransport : IModelsDevTransport
         TElement[]? elements = await response.Content.ReadFromJsonAsync(typeInfo, cancellationToken).ConfigureAwait(false);
 
         return elements ?? Array.Empty<TElement>();
+    }
+
+    /// <summary>
+    /// Fetches a document endpoint and decodes its JSON body.
+    /// </summary>
+    /// <typeparam name="TDocument">The document type to decode.</typeparam>
+    /// <param name="httpClientFactory">The factory used to create the HTTP client.</param>
+    /// <param name="options">The configured <see cref="ModelsDevOptions"/>.</param>
+    /// <param name="relativePath">The endpoint path relative to the configured base address.</param>
+    /// <param name="typeInfo">Source-generated type information for the document to decode.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>
+    /// The decoded document, or <see langword="null"/> when the response body is empty or decodes to
+    /// <see langword="null"/>.
+    /// </returns>
+    internal static async Task<TDocument?> GetDocumentAsync<TDocument>(
+        IHttpClientFactory httpClientFactory,
+        IOptions<ModelsDevOptions> options,
+        string relativePath,
+        JsonTypeInfo<TDocument> typeInfo,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(httpClientFactory);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(relativePath);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+
+        HttpClient client = CreateClient(httpClientFactory, options.Value);
+
+        using HttpResponseMessage response = await client.GetAsync(relativePath, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync(typeInfo, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Creates an HTTP client whose base address is the validated configured endpoint.
+    /// </summary>
+    /// <param name="httpClientFactory">The factory used to create the HTTP client.</param>
+    /// <param name="options">The configured <see cref="ModelsDevOptions"/>.</param>
+    /// <returns>The configured HTTP client.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="options"/> has no <see cref="ModelsDevOptions.BaseAddress"/>, or the address is not
+    /// an absolute <c>http</c> or <c>https</c> URI.
+    /// </exception>
+    private static HttpClient CreateClient(IHttpClientFactory httpClientFactory, ModelsDevOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(httpClientFactory);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (string.IsNullOrWhiteSpace(options.BaseAddress))
+        {
+            throw new InvalidOperationException(
+                "ModelsDevOptions.BaseAddress must be configured to an absolute http or https URI.");
+        }
+
+        if (!Uri.TryCreate(options.BaseAddress, UriKind.Absolute, out Uri? baseAddress)
+            || (!string.Equals(baseAddress.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(baseAddress.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(
+                $"ModelsDevOptions.BaseAddress '{options.BaseAddress}' must be an absolute http or https URI.");
+        }
+
+        HttpClient client = httpClientFactory.CreateClient();
+        client.BaseAddress = baseAddress;
+        return client;
     }
 }

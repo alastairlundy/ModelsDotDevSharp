@@ -31,15 +31,18 @@ namespace ModelsDotDevSharp;
 /// </summary>
 public class ModelMetadataRepository : IModelMetadataRepository
 {
-    private readonly IModelsDevTransport _transport;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IOptions<ModelsDevOptions> _options;
 
     /// <summary>
     /// Creates a new <see cref="ModelMetadataRepository"/>.
     /// </summary>
-    /// <param name="transport">The transport used to fetch the model metadata collection.</param>
-    internal ModelMetadataRepository(IModelsDevTransport transport)
+    /// <param name="httpClientFactory">The factory used to create HTTP clients.</param>
+    /// <param name="options">The configured <see cref="ModelsDevOptions"/>.</param>
+    public ModelMetadataRepository(IHttpClientFactory httpClientFactory, IOptions<ModelsDevOptions> options)
     {
-        _transport = transport;
+        _httpClientFactory = httpClientFactory;
+        _options = options;
     }
 
     /// <summary>
@@ -50,8 +53,12 @@ public class ModelMetadataRepository : IModelMetadataRepository
     public async IAsyncEnumerable<AIModelMetadata> EnumerateModelMetadataAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        AIModelMetadata[] models = await _transport.GetCollectionAsync(
-            "/models.json", ModelMetadataJsonContext.Default.AIModelMetadataArray, cancellationToken).ConfigureAwait(false);
+        AIModelMetadata[] models = await ModelsDevTransport.GetCollectionAsync(
+            _httpClientFactory,
+            _options,
+            "/models.json",
+            ModelMetadataJsonContext.Default.AIModelMetadataArray,
+            cancellationToken).ConfigureAwait(false);
 
         foreach (AIModelMetadata model in models)
         {
@@ -68,8 +75,12 @@ public class ModelMetadataRepository : IModelMetadataRepository
     /// <exception cref="ArgumentException">No model metadata with the given <paramref name="id"/> exists.</exception>
     public async Task<AIModelMetadata> GetModelMetadataAsync(string id, CancellationToken cancellationToken = default)
     {
-        AIModelMetadata[] models = await _transport.GetCollectionAsync(
-            "/models.json", ModelMetadataJsonContext.Default.AIModelMetadataArray, cancellationToken).ConfigureAwait(false);
+        AIModelMetadata[] models = await ModelsDevTransport.GetCollectionAsync(
+            _httpClientFactory,
+            _options,
+            "/models.json",
+            ModelMetadataJsonContext.Default.AIModelMetadataArray,
+            cancellationToken).ConfigureAwait(false);
 
         foreach (AIModelMetadata model in models)
         {

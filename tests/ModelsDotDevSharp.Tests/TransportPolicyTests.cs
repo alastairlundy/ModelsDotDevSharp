@@ -24,19 +24,18 @@
 
 using System.Net;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using ModelsDotDevSharp.Abstractions;
+using ModelsDotDevSharp.Contexts;
 using ModelsDotDevSharp.Extensions;
 using ModelsDotDevSharp.Internal;
 
 namespace ModelsDotDevSharp.Tests;
 
 /// <summary>
-/// Proves the internal <see cref="IModelsDevTransport"/> seam is substitutable without live HTTP by
-/// registering canned Dependency Injection doubles, then covering the unified empty-versus-throw policy
-/// and the preserved per-endpoint paths.
+/// Covers repository endpoint paths, collection and document response policies, and transport
+/// base-address validation against canned HTTP responses.
 /// </summary>
 public class TransportPolicyTests
 {
@@ -48,12 +47,14 @@ public class TransportPolicyTests
     private const string PopulatedModelsBody = """{"oai/gpt-1":{"name":"GPT One"}}""";
     private const string UnifiedNullBodyMessage =
         "The models.dev API response body was empty or deserialized to null.";
+    private const string MissingBaseAddressMessage =
+        "ModelsDevOptions.BaseAddress must be configured to an absolute http or https URI.";
 
     [Test]
-    public async Task CollectionRepositories_YieldEmpty_WhenCannedTransportDecodesNull()
+    public async Task CollectionRepositories_YieldEmpty_WhenResponseDecodesToNull()
     {
-        CannedTransport transport = new(NullDecodeBody);
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(NullDecodeBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
         IModelMetadataRepository modelMetadata = provider.GetRequiredService<IModelMetadataRepository>();
@@ -64,17 +65,16 @@ public class TransportPolicyTests
         await Assert.That(providers).IsEmpty();
         await Assert.That(models).IsEmpty();
 
-        // Both collection endpoints kept their own paths behind one substituted seam.
-        await Assert.That(transport.RequestedPaths.Length).IsEqualTo(2);
-        await Assert.That(transport.RequestedPaths[0]).IsEqualTo("/api.json");
-        await Assert.That(transport.RequestedPaths[1]).IsEqualTo("/models.json");
+        await Assert.That(handler.RequestedPaths.Length).IsEqualTo(2);
+        await Assert.That(handler.RequestedPaths[0]).IsEqualTo("/api.json");
+        await Assert.That(handler.RequestedPaths[1]).IsEqualTo("/models.json");
     }
 
     [Test]
-    public async Task CollectionRepositories_YieldEmpty_WhenCannedTransportReturnsEmptyArray()
+    public async Task CollectionRepositories_YieldEmpty_WhenResponseDecodesToEmptyCollection()
     {
-        CannedTransport transport = new(EmptyCollectionBody);
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(EmptyCollectionBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
         IModelMetadataRepository modelMetadata = provider.GetRequiredService<IModelMetadataRepository>();
@@ -87,10 +87,10 @@ public class TransportPolicyTests
     }
 
     [Test]
-    public async Task ModelInfoRepository_SurfacesCannedProviders_AndRequestsApiJson()
+    public async Task ModelInfoRepository_ReturnsProviders_AndRequestsApiJson()
     {
-        CannedTransport transport = new(PopulatedProvidersBody);
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(PopulatedProvidersBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
@@ -98,19 +98,16 @@ public class TransportPolicyTests
 
         await Assert.That(providers.Length).IsEqualTo(1);
         await Assert.That(providers[0].Id).IsEqualTo("openai");
-
-        await Assert.That(transport.RequestedPaths.Length).IsEqualTo(1);
-        await Assert.That(transport.RequestedPaths[0]).IsEqualTo("/api.json");
+        await Assert.That(handler.RequestedPaths.Length).IsEqualTo(1);
+        await Assert.That(handler.RequestedPaths[0]).IsEqualTo("/api.json");
     }
 
     [Test]
     public async Task Transport_MapsNullDecodeBody_ToEmptyArray()
     {
         CannedHttpMessageHandler handler = new(NullDecodeBody);
-        using ServiceProvider provider = BuildProvider(
-            services => services.AddSingleton<IHttpClientFactory>(new CannedHttpClientFactory(handler)));
+        using ServiceProvider provider = BuildProvider(handler);
 
-        // The real transport stays wired here; only its HTTP dependency is canned.
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
         AIProviderInfo[] providers = await modelInfo.GetProviderInfosAsync().ConfigureAwait(true);
@@ -124,8 +121,7 @@ public class TransportPolicyTests
     public async Task CatalogRepository_ThrowsInvalidDataException_OnNullBody_AndRequestsCatalogJson()
     {
         CannedHttpMessageHandler handler = new(NullDecodeBody);
-        using ServiceProvider provider = BuildProvider(
-            services => services.AddSingleton<IHttpClientFactory>(new CannedHttpClientFactory(handler)));
+        using ServiceProvider provider = BuildProvider(handler);
 
         ICatalogRepository catalog = provider.GetRequiredService<ICatalogRepository>();
 
@@ -137,23 +133,89 @@ public class TransportPolicyTests
     }
 
     [Test]
-    public async Task CreateClient_AcceptsHttpAndHttpsBaseAddresses()
+    public async Task Transport_AcceptsHttpAndHttpsBaseAddresses()
     {
-        CannedHttpClientFactory factory = new(new CannedHttpMessageHandler("{}"));
+        CannedHttpMessageHandler handler = new(PopulatedProvidersBody);
+        IHttpClientFactory factory = new CannedHttpClientFactory(handler);
+        string[] baseAddresses = ["https://models.dev/", "http://localhost:8080", "HTTPS://models.dev/"];
 
-        using HttpClient httpsClient = HttpClientHelper.CreateClient(factory, new ModelsDevOptions());
-        await Assert.That(httpsClient.BaseAddress).IsEqualTo(new Uri("https://models.dev/"));
+        foreach (string baseAddress in baseAddresses)
+        {
+            IOptions<ModelsDevOptions> options = Options.Create(
+                new ModelsDevOptions { BaseAddress = baseAddress });
 
-        using HttpClient httpClient = HttpClientHelper.CreateClient(
-            factory, new ModelsDevOptions { BaseAddress = "http://localhost:8080" });
-        await Assert.That(httpClient.BaseAddress).IsEqualTo(new Uri("http://localhost:8080/"));
+            AIProviderInfo[] providers = await ModelsDevTransport.GetCollectionAsync(
+                factory,
+                options,
+                "/api.json",
+                ModelInfoJsonContext.Default.AIProviderInfoArray).ConfigureAwait(true);
+
+            await Assert.That(providers.Length).IsEqualTo(1);
+            await Assert.That(providers[0].Id).IsEqualTo("openai");
+        }
+    }
+
+    [Test]
+    public async Task Transport_RejectsBlankAndInvalidBaseAddresses()
+    {
+        IHttpClientFactory factory = new CannedHttpClientFactory(new CannedHttpMessageHandler(PopulatedProvidersBody));
+        IOptions<ModelsDevOptions> blankOptions = Options.Create(
+            new ModelsDevOptions { BaseAddress = "   " });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ModelsDevTransport.GetCollectionAsync(
+                factory,
+                blankOptions,
+                "/api.json",
+                ModelInfoJsonContext.Default.AIProviderInfoArray))
+            .WithMessage(MissingBaseAddressMessage, StringComparison.Ordinal);
+
+        string[] invalidAddresses = ["relative/path", "file:///tmp/models.json"];
+        foreach (string baseAddress in invalidAddresses)
+        {
+            IOptions<ModelsDevOptions> options = Options.Create(
+                new ModelsDevOptions { BaseAddress = baseAddress });
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => ModelsDevTransport.GetCollectionAsync(
+                    factory,
+                    options,
+                    "/api.json",
+                    ModelInfoJsonContext.Default.AIProviderInfoArray))
+                .WithMessage(
+                    $"ModelsDevOptions.BaseAddress '{baseAddress}' must be an absolute http or https URI.",
+                    StringComparison.Ordinal);
+        }
+    }
+
+    [Test]
+    public async Task TransportFetchMethods_RejectNullArguments()
+    {
+        IHttpClientFactory factory = new CannedHttpClientFactory(new CannedHttpMessageHandler(EmptyCollectionBody));
+        IOptions<ModelsDevOptions> options = Options.Create(new ModelsDevOptions());
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetCollectionAsync<AIProviderInfo>(
+            null!, options, "/api.json", ModelInfoJsonContext.Default.AIProviderInfoArray));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetCollectionAsync<AIProviderInfo>(
+            factory, null!, "/api.json", ModelInfoJsonContext.Default.AIProviderInfoArray));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetCollectionAsync<AIProviderInfo>(
+            factory, options, null!, ModelInfoJsonContext.Default.AIProviderInfoArray));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetCollectionAsync<AIProviderInfo>(
+            factory, options, "/api.json", null!));
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetDocumentAsync<AICatalog>(
+            null!, options, "/catalog.json", CatalogJsonContext.Default.AICatalog));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetDocumentAsync<AICatalog>(
+            factory, null!, "/catalog.json", CatalogJsonContext.Default.AICatalog));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetDocumentAsync<AICatalog>(
+            factory, options, null!, CatalogJsonContext.Default.AICatalog));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ModelsDevTransport.GetDocumentAsync<AICatalog>(
+            factory, options, "/catalog.json", null!));
     }
 
     [Test]
     public async Task GetProviderInfoById_ReturnsMatchingProvider_WhenFound()
     {
-        CannedTransport transport = new(PopulatedProvidersBody);
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(PopulatedProvidersBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
@@ -165,8 +227,8 @@ public class TransportPolicyTests
     [Test]
     public async Task GetProviderInfoById_ThrowsArgumentException_WhenNotFound()
     {
-        CannedTransport transport = new(PopulatedProvidersBody);
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(PopulatedProvidersBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
@@ -176,8 +238,8 @@ public class TransportPolicyTests
     [Test]
     public async Task GetModelInfoById_ReturnsMatchingModel_WhenFound()
     {
-        CannedTransport transport = new(PopulatedProvidersWithModelsBody);
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(PopulatedProvidersWithModelsBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
@@ -189,8 +251,8 @@ public class TransportPolicyTests
     [Test]
     public async Task GetModelInfoById_ThrowsArgumentException_WhenNotFound()
     {
-        CannedTransport transport = new(PopulatedProvidersWithModelsBody);
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(PopulatedProvidersWithModelsBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelInfoRepository modelInfo = provider.GetRequiredService<IModelInfoRepository>();
 
@@ -200,8 +262,8 @@ public class TransportPolicyTests
     [Test]
     public async Task GetModelMetadata_ReturnsMatchingMetadata_WhenFound()
     {
-        CannedTransport transport = new(PopulatedModelsBody, requestedPath: "/models.json");
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(PopulatedModelsBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelMetadataRepository modelMetadata = provider.GetRequiredService<IModelMetadataRepository>();
 
@@ -213,51 +275,24 @@ public class TransportPolicyTests
     [Test]
     public async Task GetModelMetadata_ThrowsArgumentException_WhenNotFound()
     {
-        CannedTransport transport = new(PopulatedModelsBody, requestedPath: "/models.json");
-        using ServiceProvider provider = BuildProvider(services => services.AddSingleton<IModelsDevTransport>(transport));
+        CannedHttpMessageHandler handler = new(PopulatedModelsBody);
+        using ServiceProvider provider = BuildProvider(handler);
 
         IModelMetadataRepository modelMetadata = provider.GetRequiredService<IModelMetadataRepository>();
 
         await Assert.ThrowsAsync<ArgumentException>(() => modelMetadata.GetModelMetadataAsync("oai/gpt-2"));
     }
 
-    private static ServiceProvider BuildProvider(Action<IServiceCollection> substitute)
+    private static ServiceProvider BuildProvider(CannedHttpMessageHandler handler)
     {
         ServiceCollection services = new();
         services.AddModelsDotDevSharp();
-
-        // Registered after AddModelsDotDevSharp so the substitution wins resolution.
-        substitute(services);
-
+        services.AddSingleton<IHttpClientFactory>(new CannedHttpClientFactory(handler));
         return services.BuildServiceProvider();
     }
 
     /// <summary>
-    /// Canned <see cref="IModelsDevTransport"/> that decodes a fixed JSON body with the source-generated
-    /// type info supplied by the repository, exactly as the real transport does minus HTTP, and that
-    /// records every requested path.
-    /// </summary>
-    private sealed class CannedTransport(string body, string requestedPath = "/api.json") : IModelsDevTransport
-    {
-        private readonly List<string> _requestedPaths = [];
-
-        public string[] RequestedPaths => [.. _requestedPaths];
-
-        public Task<TElement[]> GetCollectionAsync<TElement>(
-            string relativePath,
-            JsonTypeInfo<TElement[]> typeInfo,
-            CancellationToken cancellationToken = default)
-        {
-            _requestedPaths.Add(relativePath);
-
-            TElement[]? decoded = JsonSerializer.Deserialize(string.Equals(requestedPath, relativePath, StringComparison.OrdinalIgnoreCase) ? body : "{}", typeInfo);
-            return Task.FromResult(decoded ?? []);
-        }
-    }
-
-    /// <summary>
-    /// Canned <see cref="IHttpClientFactory"/> handing out clients backed by a fixed-response handler so
-    /// no test touches the network.
+    /// Creates HTTP clients that send requests through a canned message handler.
     /// </summary>
     private sealed class CannedHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
@@ -265,7 +300,7 @@ public class TransportPolicyTests
     }
 
     /// <summary>
-    /// Records the absolute path of every request and answers with a canned JSON body.
+    /// Records each requested path and returns a canned JSON response.
     /// </summary>
     private sealed class CannedHttpMessageHandler(string body) : HttpMessageHandler
     {

@@ -31,15 +31,18 @@ namespace ModelsDotDevSharp;
 /// </summary>
 public class ModelInfoRepository : IModelInfoRepository
 {
-    private readonly IModelsDevTransport _transport;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IOptions<ModelsDevOptions> _options;
 
     /// <summary>
     /// Creates a new <see cref="ModelInfoRepository"/>.
     /// </summary>
-    /// <param name="transport">The transport used to fetch the provider collection.</param>
-    internal ModelInfoRepository(IModelsDevTransport transport)
+    /// <param name="httpClientFactory">The factory used to create HTTP clients.</param>
+    /// <param name="options">The configured <see cref="ModelsDevOptions"/>.</param>
+    public ModelInfoRepository(IHttpClientFactory httpClientFactory, IOptions<ModelsDevOptions> options)
     {
-        _transport = transport;
+        _httpClientFactory = httpClientFactory;
+        _options = options;
     }
 
     /// <summary>
@@ -117,8 +120,12 @@ public class ModelInfoRepository : IModelInfoRepository
     /// <returns>An array of provider infos.</returns>
     public async Task<AIProviderInfo[]> GetProviderInfosAsync(CancellationToken cancellationToken = default)
     {
-        AIProviderInfo[] providers = await _transport.GetCollectionAsync(
-            "/api.json", ModelInfoJsonContext.Default.AIProviderInfoArray, cancellationToken).ConfigureAwait(false);
+        AIProviderInfo[] providers = await ModelsDevTransport.GetCollectionAsync(
+            _httpClientFactory,
+            _options,
+            "/api.json",
+            ModelInfoJsonContext.Default.AIProviderInfoArray,
+            cancellationToken).ConfigureAwait(false);
 
         ProcessCosts(providers);
 

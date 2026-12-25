@@ -39,7 +39,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <!-- Lets the test assembly substitute the internal transport seam (IModelsDevTransport). -->
+      <!-- Lets the test project use internal transport and JSON context types. -->
       <InternalsVisibleTo Include="ModelsDotDevSharp.Tests" />
     </ItemGroup>
 
