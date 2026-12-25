@@ -202,7 +202,7 @@ public class PayloadContractTests
     /// Pins the past bug where <c>context_over_*</c> keys stayed raw extension data on the
     /// <c>/api.json</c> path instead of becoming typed
     /// <see cref="AIModelCostInfo.ContextOverrides"/>; only <c>/catalog.json</c> post-processed
-    /// them. This is the offline pipeline pin: canned HTTP drives <c>GetProviderInfosAsync</c>,
+    /// them. This offline pipeline pin uses canned HTTP to drive <c>GetProviderInfosAsync</c>,
     /// <c>GetModelInfoByIdAsync</c> and <c>EnumerateProviderInfosAsync</c> end to end. Past-bug
     /// coverage only: it detects no new drift - the live suite owns drift detection.
     /// </summary>
