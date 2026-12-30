@@ -18,6 +18,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `IModelsDevTransport` interface and `HttpClientHelper` class (internal).
 
+### Fixed
+
+- `LivePayloadTests` now compares mapped `modalities`, `limit`, and cost tier `tier` values with the wire payload instead of failing unconditionally when those fields are present.
+
 ## [0.4.1] - 2026-12-15
 
 ### Changed
