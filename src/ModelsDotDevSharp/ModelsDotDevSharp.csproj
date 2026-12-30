@@ -19,23 +19,25 @@
         <RepositoryType>git</RepositoryType>
         <RepositoryUrl>https://github.com/alastairlundy/ModelsDotDevSharp</RepositoryUrl>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageVersion>0.4.1</PackageVersion>
+        <PackageVersion>0.5.0</PackageVersion>
         <Description>A .NET client wrapper for the models.dev API.</Description>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
         <Product>ModelsDotDevSharp</Product>
         <PackageTags>models.dev, LLMs, AI, models-dot-dev, models</PackageTags>
         <PackageReleaseNotes>
-        ## Changes since 0.4.0
+        ## Changes since 0.4.1
 
 ### Changed
+- `ModelInfoRepository` and `ModelMetadataRepository` now expose public constructors taking `(IHttpClientFactory, IOptions{ModelsDevOptions})`, matching `CatalogRepository`.
+- Consolidated HTTP handling into the internal static `ModelsDevTransport`; `CatalogRepository` now fetches `/catalog.json` through it.
+- DI registration now registers the three repositories directly; the transport is no longer a registered service.
+- Fixture freshness enforcement retains the 14-day re-mirror age check but no longer requires a separate post-release re-mirror; manifest wording and fixture timestamps refreshed.
+- Test helpers now substitute `IHttpClientFactory` with a canned HTTP handler instead of a transport mock.
 
-- Bumped `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Http`, and `Microsoft.Extensions.Options` from 11.0.0 to 11.0.1, `Meziantou.Analyzer` from 3.0.344 to 3.0.350, and `TUnit` from 1.90.6 to 1.91.0.
-
-### Fixed
-
-- `LivePayloadTests` now checks mapped `modalities`, `limit`, and cost tier `tier` values against the wire payload instead of failing unconditionally when those fields are present.
-</PackageReleaseNotes>
+### Removed
+- Internal `IModelsDevTransport` interface and `HttpClientHelper` class.
+        </PackageReleaseNotes>
     </PropertyGroup>
 
     <ItemGroup>
